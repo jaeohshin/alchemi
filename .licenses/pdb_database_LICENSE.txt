@@ -1,0 +1,3 @@
+RCSB PDB usage policy notification shown to user: https://www.rcsb.org/pages/usage-policy
+Timestamp: 2026-12-22T00:08:00+09:00
+

@@ -1,0 +1,25 @@
+# Python / environments
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Hugging Face local download cache
+data/raw/.cache/
+
+# Heavy GROMACS simulation outputs / trajectories / backups
+outputs/gmx_em_dryrun/
+outputs/gmx_em_loop_fixed/
+*.trr
+*.xtc
+*.edr
+*.tpr
+*.cpt
+*.log
+mdout.mdp
+\#*\#
+
+# OS / editor noise
+.DS_Store
+*.swp
+*.swo

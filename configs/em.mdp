@@ -1,0 +1,15 @@
+; Energy minimization (steepest descent) for Amber99SB-ILDN + TIP3P receptor dry-run
+integrator      = steep
+emtol           = 500.0     ; Stop when maximum force < 500.0 kJ/mol/nm
+emstep          = 0.01      ; Initial step size (nm)
+nsteps          = 5000      ; Maximum minimization steps
+
+nstlist         = 10
+cutoff-scheme   = Verlet
+ns_type         = grid
+coulombtype     = PME
+rcoulomb        = 1.0
+rvdw            = 1.0
+DispCorr        = EnerPres
+pbc             = xyz
+
