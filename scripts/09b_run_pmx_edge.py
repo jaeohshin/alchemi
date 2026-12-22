@@ -414,6 +414,20 @@ def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
     if e:
         res["BAR_convergence_err"] = float(e.group(1))
 
+    # pmx prints two BAR errors and we were keeping only the bootstrap, which
+    # is the smaller of the two on every leg measured so far (tier-A complex:
+    # analytical 1.28 vs bootstrap 1.06; bridge water: 1.71 vs 0.93). Baumann
+    # et al. use the ANALYTICAL error as their phase-space-overlap flag -- "a
+    # high uncertainty estimate indicates a potential overlap problem" -- so
+    # discarding it threw away the one overlap signal pmx already computes,
+    # and reporting only the bootstrap understated the error on both legs.
+    e = re.search(r"^\s*BAR: Std Err \(analytical\)\s*=\s*([\d.]+)", text, re.M)
+    if e:
+        res["BAR_err_analytical_kJ"] = float(e.group(1))
+        boot = res.get("BAR", {}).get("err_kJ")
+        if boot is not None and boot == boot:  # not NaN
+            res["BAR_err_reported_kJ"] = round(max(boot, float(e.group(1))), 3)
+
     # Forward/reverse work distributions. Their widths are the dissipation
     # diagnostic: a wide forward distribution relative to the reverse means the
     # switch is too fast in that direction, which is what longer switches fix.

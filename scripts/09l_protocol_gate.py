@@ -59,6 +59,11 @@ CAL_ROOT = RUN_ROOT / "_calibration"
 PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
 PY = Path(sys.executable)
 
+import importlib.util as _ilu
+_wspec = _ilu.spec_from_file_location("_work", SCRIPTS / "09m_work_diagnostics.py")
+WORK = _ilu.module_from_spec(_wspec)
+_wspec.loader.exec_module(WORK)
+
 # The bridge the desktop is already part-way through, so step 1 resumes rather
 # than restarts, and step 4 can reuse its equilibration for free.
 BRIDGE = "A_018__A_035"
@@ -149,16 +154,36 @@ def q_water_equil() -> tuple[str, str]:
     for leg in ("water", "complex"):
         res = (s.get("legs") or {}).get(leg) or {}
         conv = res.get("BAR_convergence")
-        err = res.get("BAR_convergence_err") or 0.0
         if conv is None:
             return "pending", f"{leg} leg has no BAR Conv"
-        sig = abs(conv) / err if err else float("inf")
-        worst = max(worst, sig)
-        out.append(f"{leg} Conv {conv:+.2f} +- {err:.2f} ({sig:.1f} sigma)")
+        # Not |Conv| against zero. Zero is not this statistic's null: Conv is
+        # mostly a readout of dissipation and width asymmetry, and at this
+        # bridge's measured dissipation a PERFECT leg scores +0.977 +/- 0.107
+        # against a criterion of 0.50. The old test could not be passed by
+        # any amount of sampling. Compare each leg against a null drawn at
+        # its own observed widths instead -- see 09m.conv_residual.
+        if res.get("ks_ok") not in (None, 2):
+            # Non-Gaussian work: the Conv residual has no valid null here, but
+            # that is itself the answer, not a reason to wait. Say so plainly
+            # instead of hanging on "pending" forever.
+            out.append(f"{leg}: work is not Gaussian ({res['ks_ok']}/2 KS Ok), "
+                       f"so Conv {conv:+.2f} cannot be judged against any null "
+                       f"-- CGI and JARZ must not be quoted for this leg")
+            worst = max(worst, 99.0)
+            continue
+        r = WORK.conv_residual(res)
+        if r is None:
+            return "pending", (f"{leg} leg has Conv {conv:+.2f} but not the "
+                               "work-distribution shape needed to judge it")
+        z, note = r
+        worst = max(worst, abs(z))
+        out.append(f"{leg}: {note}")
     verdict = "ok" if worst <= 3 else "FAIL"
     note = "; ".join(out)
     if verdict == "FAIL":
-        note += " — lengthen equil_ns for this leg and rerun the bridges"
+        note += (" — the residual is beyond what this leg's own distribution "
+                 "shape explains. Which knob to turn is decided by the drift "
+                 "test (09m.leg_drifts), not assumed")
     return verdict, note
 
 
@@ -173,17 +198,37 @@ def q_openff() -> tuple[str, str]:
         g = summary(e, "gaff2")
         if g is None:
             continue
-        diffs.append(abs(s["ddG_BAR_kcal"] - g["ddG_BAR_kcal"]))
+        sv, gv = s.get("ddG_BAR_kcal"), g.get("ddG_BAR_kcal")
+        if sv is None or gv is None or sv != sv or gv != gv:
+            return "pending", (f"{e} has no parsed BAR ddG in one force field, "
+                               "so the two cannot be compared")
+        diffs.append(abs(sv - gv))
     if not diffs:
         return "ok", "openff230 completed; no gaff2 counterpart to compare yet"
     worst = max(diffs)
     # Gapsys 2020 measured GAFF and CGenFF erring in opposite directions on 33%
     # of perturbations, so the two force fields are NOT expected to agree --
-    # they are averaged on purpose. This checks only that openff230 produces
-    # finite, sane numbers, not that it matches.
-    return "ok", (f"openff230 completed all {len(done)} edges; largest "
-                  f"gaff2/openff230 difference {worst:.2f} kcal/mol "
-                  f"(disagreement is expected -- the two are averaged)")
+    # they are averaged on purpose, and thresholding their agreement would be
+    # scientifically wrong. But a question that returns "ok" whatever it finds
+    # is not a question, so this fails on the thing it CAN judge: whether the
+    # numbers are physically possible at all. Nothing in a congeneric series
+    # of this kind produces a |ddG| above a few kcal/mol; 20 is generous by an
+    # order of magnitude and catches a broken topology or a failed switch set
+    # rather than a force-field difference.
+    absurd = [f"{e} {s.get('ddG_BAR_kcal'):+.1f}" for e, s in done
+              if abs(s.get("ddG_BAR_kcal") or 0) > 20]
+    if absurd:
+        return "FAIL", (f"openff230 produced implausible ddG: {', '.join(absurd)} "
+                        "kcal/mol. That is a broken setup, not a force-field "
+                        "difference -- do not average it into a consensus")
+    # The spread itself is not a criterion but it IS a reportable component of
+    # the consensus uncertainty, by the construction of the paper we are
+    # following. Recorded rather than discarded.
+    return "ok", (f"openff230 completed all {len(done)} edges, all |ddG| "
+                  f"plausible; largest gaff2/openff230 difference "
+                  f"{worst:.2f} kcal/mol (disagreement is expected -- the two "
+                  f"are averaged, and this spread belongs in the consensus "
+                  f"error budget)")
 
 
 def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
@@ -214,7 +259,9 @@ def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
         s = summary(edge, ff)
         if s is None:
             return None
-        val = s["ddG_BAR_kcal"]
+        val = s.get("ddG_BAR_kcal")
+        if val is None or val != val:
+            return None
         sign = 1 if rows[edge]["species_A"] == u else -1
         total += sign * val
         parts.append(f"{u}->{v} {sign * val:+.3f}")

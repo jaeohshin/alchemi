@@ -185,6 +185,75 @@ def assess_leg(legdir: Path) -> dict | None:
     return out
 
 
+def conv_residual(leg: dict, n: int | None = None,
+                  reps: int = 200, seed: int = 0) -> tuple[float, str] | None:
+    """How anomalous is this leg's BAR Conv, given the shape of its own work
+    distributions?
+
+    Comparing BAR Conv to zero is wrong, and measurably so. Conv is largely a
+    readout of the dissipation and of the forward/reverse width asymmetry, not
+    of convergence. Measured here by drawing Crooks-consistent Gaussian work
+    through pmx's own BAR class, at dG = 5 kJ/mol, n = 80:
+
+        Wdiss  2.0 kJ/mol -> Conv = +0.001    Wdiss 30.0 -> Conv = +0.222
+        Wdiss  5.0         -> Conv = +0.016   Wdiss 61.6 -> Conv = +0.990
+        Wdiss 18.8         -> Conv = +0.064
+
+    So a leg dissipating 60 kJ/mol scores ~+1.0 when it is *perfect*. Our
+    charge-bridge water leg dissipates 123 kJ/mol: a null draw at that
+    dissipation and n = 120 gives Conv = +0.977 +/- 0.107, against a gate
+    criterion of |Conv| <= 0.5. That leg could not pass however well it was
+    equilibrated, and the measured +0.63 was in fact BETTER than the ideal.
+
+    Against a null drawn at each leg's own observed means and widths the
+    picture inverts and becomes useful:
+
+        tier-A complex: measured +0.22, null +0.243 +/- 0.194  ->  -0.1 sigma
+        bridge water:   measured +0.63, null -0.488 +/- 0.262  ->  +4.3 sigma
+
+    The tier-A leg is entirely explained by its distribution shape; the bridge
+    water leg is genuinely anomalous. Same number, opposite readings, and only
+    the shape-matched null tells them apart.
+
+    Needs only what the summary already records: the two Gaussian means and
+    widths, and the transition count. Returns (residual in sigma, note).
+    """
+    try:
+        import numpy as np
+        from pmx.estimators import BAR
+    except Exception:                                         # pragma: no cover
+        return None
+
+    # The null is drawn from Gaussians, so it is only a null where the work
+    # really is Gaussian. Checked, and it matters: on the four legs on disk
+    # the residual flags exactly the two that fail KS (bridge water 1/2 at
+    # +4.5 sigma, bridge complex 0/2 at +6.6 sigma) and clears exactly the two
+    # that pass it (tier-A complex 2/2 at -0.1 sigma). A Gaussian null applied
+    # to non-Gaussian work measures non-Gaussianity and would report it as a
+    # convergence failure -- which pmx's KS test already says, more directly.
+    # So: no verdict here unless both directions passed KS.
+    if leg.get("ks_ok") != 2:
+        return None
+
+    conv = leg.get("BAR_convergence")
+    mf, sf = leg.get("work_fwd_mean_kJ"), leg.get("work_fwd_std_kJ")
+    mr, sr = leg.get("work_rev_mean_kJ"), leg.get("work_rev_std_kJ")
+    n = n or leg.get("n_switches")
+    if None in (conv, mf, sf, mr, sr, n) or not sf or not sr:
+        return None
+
+    rng = np.random.default_rng(seed)
+    draws = [BAR(rng.normal(mf, sf, int(n)), rng.normal(mr, sr, int(n)),
+                 T=298.15, nboots=0).conv for _ in range(reps)]
+    mu, sd = float(np.mean(draws)), float(np.std(draws))
+    if not sd:
+        return None
+    z = (conv - mu) / sd
+    return z, (f"Conv {conv:+.2f} against a null of {mu:+.3f} +/- {sd:.3f} "
+               f"drawn at this leg's own widths ({sf:.1f}/{sr:.1f} kJ/mol, "
+               f"n={int(n)}) -> {z:+.1f} sigma")
+
+
 def leg_drifts(res: dict | None) -> tuple[bool | None, str]:
     """Does this leg show the end-state-relaxation signature?
 
