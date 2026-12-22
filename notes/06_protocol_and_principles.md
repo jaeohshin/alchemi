@@ -130,10 +130,10 @@ Reference = Gapsys 2020 unless noted.
 | PME grid spacing | 0.12 nm | 0.12 nm | **match** |
 | constraints | LINCS, h-bonds | LINCS, h-bonds | **match** |
 | dispersion correction | EnerPres | EnerPres | **match** |
-| **solvent buffer** | **≥1.5 nm to the walls** | 1.0 nm complex / 1.2 nm water; **1.5 nm on the 4 charge bridges** | **DEVIATION — to close** |
-| **real-space cutoff** | **1.1 nm** | 1.0 nm | **DEVIATION — to close** |
-| **vdW treatment** | **switched smoothly 1.0 → 1.1 nm** | potential-shift at 1.0 nm | **DEVIATION — to close** |
-| **thermostat τ** | **0.1 ps (v-rescale)** | 0.5 ps (v-rescale) | **DEVIATION — to close** |
+| solvent buffer | ≥1.5 nm to the walls | 1.5 nm, every leg | **match** (closed 2026-12-22) |
+| real-space cutoff | 1.1 nm | 1.1 nm | **match** (closed 2026-12-22) |
+| vdW treatment | switched smoothly 1.0 → 1.1 nm | `Potential-switch`, `rvdw-switch` 1.0, `rvdw` 1.1 | **match** (closed 2026-12-22) |
+| thermostat τ | 0.1 ps (v-rescale) | 0.1 ps (v-rescale) | **match** (closed 2026-12-22) |
 | **independent replicates** | **3** | 1 | **DEVIATION — cost-bound, see below** |
 | barostat | Parrinello–Rahman, τ = 5 ps | C-rescale, τ = 5 ps | **justified**: C-rescale is GROMACS 2025's recommended barostat and samples the correct ensemble, which Parrinello–Rahman does not during equilibration |
 | soft core | "a modified soft-core potential", values not stated | α 0.3, p 1, σ 0.25 | **cannot be compared** — the reference gives no values |
@@ -153,10 +153,17 @@ then the network's 54 cycles provide partial redundancy — they catch random
 per-edge error, though not bias common to several edges, which cancels inside a
 cycle and is invisible to cycle closure.
 
-### Closing the first four deviations
+### Closed on 2026-12-22
 
-Buffer, cutoff, vdW treatment and thermostat τ are all cheap to change and all
-require, by the corollary to Principle 1, rerunning the edges already finished
-under the old settings: `A_023__A_050` plus the 4 charge bridges, about 16 GPU-h.
-Doing it before the remaining 104 edges start costs that; doing it after costs
-the whole campaign.
+Buffer, cutoff, vdW treatment and thermostat τ were all brought to the
+reference values before the bulk of the campaign started. By the corollary to
+Principle 1 this invalidated the five edges already run under the old settings
+(`A_023__A_050` and the 4 charge bridges); their verdict files are kept under
+`outputs/pmx_runs/_superseded/preprotocol_20261222/` and the runs themselves
+were deleted and are being redone. Doing this now cost about 16 GPU-h; doing it
+after the remaining 104 edges would have cost the whole campaign.
+
+Verified before committing the GPU time: both mdp templates pass grompp, and a
+short mdrun confirms `Potential-switch` still runs on the GPU ("Using GPU 8x4
+nonbonded short-range kernels"), which was the real risk -- an unsupported vdW
+modifier would silently fall back to the CPU.

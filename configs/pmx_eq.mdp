@@ -27,16 +27,17 @@ pbc                     = xyz
 coulombtype             = PME
 pme-order               = 4
 fourierspacing          = 0.12
-rcoulomb                = 1.0
+rcoulomb                = 1.1
 
 vdwtype                 = Cut-off
-vdw-modifier            = Potential-shift-Verlet
-rvdw                    = 1.0
+vdw-modifier            = Potential-switch
+rvdw                    = 1.1
+rvdw-switch             = 1.0
 DispCorr                = EnerPres
 
 tcoupl                  = V-rescale
 tc-grps                 = TCGRPS
-tau-t                   = 0.5     0.5
+tau-t                   = 0.1     0.1
 ref-t                   = 298.15  298.15
 
 pcoupl                  = C-rescale

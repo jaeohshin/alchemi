@@ -325,14 +325,18 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
     # and NPT equilibration then shrinks the box while the solute rotates and
     # drifts. Measured on A_052__A_052_q2 built with -d 1.0, the complex leg
     # realised only 0.874 nm (lambda=0) and 0.841 nm (lambda=1) over 12 ns --
-    # below the threshold it was built to meet. Charge bridges therefore get a
-    # wider buffer, chosen so the realised value stays above 1 nm with margin.
-    # Verify with scripts/09e_check_finite_size.py; do not assume.
+    # below the threshold it was built to meet. Verify the realised value with
+    # scripts/09e_check_finite_size.py; do not assume it from -d.
+    #
+    # The reference protocol (Gapsys 2020) builds every box with at least 1.5 nm
+    # to the walls, for both legs and regardless of whether the net charge
+    # changes. Matching it everywhere also keeps the network internally
+    # consistent, which matters more than the saving: two edges in one cycle
+    # built differently would corrupt cycle closure in a way no diagnostic can
+    # tell apart from a sampling problem. Measured on A_052__A_052_q2, -d 1.5
+    # realises 1.28-1.37 nm, comfortably over the 1 nm threshold.
     if box_d is None:
-        if leg == "complex":
-            box_d = 1.3 if is_bridge else 1.0
-        else:
-            box_d = 1.4 if is_bridge else 1.2
+        box_d = 1.5
     if leg == "complex":
         merge_gro(REC_DIR / "receptor_ff14sb.gro", work / "lig.gro",
                   work / "init.gro", f"DENV2 NS2B-NS3 + hybrid {edge_id}")
@@ -341,8 +345,7 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
     else:
         box = ["editconf", "-f", "lig.gro", "-o", "boxed.gro", "-c",
                "-d", f"{box_d}", "-bt", "dodecahedron"]
-    print(f"  [{leg}] solvent buffer -d {box_d} nm"
-          + ("  (widened: charge bridge)" if is_bridge else ""))
+    print(f"  [{leg}] solvent buffer -d {box_d} nm")
     run_gmx(box, cwd=work)
 
     run_gmx(["solvate", "-cp", "boxed.gro", "-cs", "spc216.gro", "-o", "solvated.gro",

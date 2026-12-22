@@ -18,7 +18,7 @@ flowchart LR
     ligs["55 species<br/>110 topologies"]
     net["Network design<br/>108 edges / 54 cycles"]
     hyb["216 pmx hybrids<br/>cross-FF verified"]
-    prod["RBFE production<br/>216 edge-legs<br/>1/216"]
+    prod["RBFE production<br/>216 edge-legs<br/>0/216"]
     mle["cinnabar MLE<br/>node dG +- sigma"]
     cons["Racemates<br/>+ two-FF consensus"]
     sub["Submission<br/>2027-01-15"]
@@ -27,35 +27,25 @@ flowchart LR
     classDef active fill:#fff3c4,stroke:#f9a825,color:#6d4c00;
     classDef todo fill:#eceff1,stroke:#b0bec5,color:#546e7a;
     class prep,env,pilot,ligs,net,hyb done;
-    class prod active;
-    class mle,cons,sub todo;
+    class prod,mle,cons,sub todo;
 ```
 
 ### RBFE production
 
 | force field | done | running | pending | wall-clock used |
 |---|---|---|---|---|
-| `gaff2` | 1 | 4 | 103 | 1.5 h |
+| `gaff2` | 0 | 0 | 108 | 0.0 h |
 | `openff230` | 0 | 0 | 108 | 0.0 h |
 
-**1 / 216 edge-legs complete** `........................` (0.5%), 1.5 GPU-h spent
+**0 / 216 edge-legs complete** `........................` (0.0%), 0.0 GPU-h spent
 
 | tier | edges | edge-legs done | measured h/edge | remaining |
 |---|---|---|---|---|
-| A_standard | 57 | 1/114 | 0.67 h (estimate) | 76 h |
+| A_standard | 57 | 0/114 | 0.67 h (estimate) | 76 h |
 | B_extended | 28 | 0/56 | 1.05 h (estimate) | 59 h |
 | C_heavy | 23 | 0/46 | 3.70 h (estimate) | 170 h |
 
 Remaining at the current rate: **~305 GPU-h (~12.7 days)** of unattended running.
-
-<details>
-<summary><b>Completed edges (1)</b> — BAR is the primary estimator; CGI is dropped wherever the KS test rejects Gaussian work distributions</summary>
-
-| edge | FF | tier | ddG BAR (kcal/mol) | BAR Conv | work width ratio | wall | QC |
-|---|---|---|---|---|---|---|---|
-| `A_023__A_050` | `gaff2` | A_standard | -0.155 ± 0.273 | +0.22 | — | 1.50 h | pre-QC |
-
-</details>
 
 ### Not started yet
 
