@@ -233,11 +233,33 @@ def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
         entry["err_kJ"] = float(e.group(1)) if e else float("nan")
         res[key] = entry
 
-    # BAR Conv is the forward/reverse work-overlap diagnostic: ~1.0 means the two
-    # work distributions cross cleanly and the estimate is trustworthy.
+    # BAR Conv is the Hahn & Then convergence measure. Per pmx's own
+    # BAR.calc_conv docstring: "the closer the value to zero the better the BAR
+    # convergence" -- zero is ideal, NOT one.
     m = re.search(r"^\s*BAR: Conv\s*=\s*(-?[\d.]+)", text, re.M)
     if m:
         res["BAR_convergence"] = float(m.group(1))
+    e = re.search(r"^\s*BAR: Conv Std Err \(bootstrap\)\s*=\s*([\d.]+)", text, re.M)
+    if e:
+        res["BAR_convergence_err"] = float(e.group(1))
+
+    # Forward/reverse work distributions. Their widths are the dissipation
+    # diagnostic: a wide forward distribution relative to the reverse means the
+    # switch is too fast in that direction, which is what longer switches fix.
+    for direction, tag in (("fwd", "Forward"), ("rev", "Reverse")):
+        m = re.search(rf"^\s*CGI: {tag} Gauss mean\s*=\s*(-?[\d.]+)\s*kJ/mol\s*"
+                      rf"std\s*=\s*([\d.]+)", text, re.M)
+        if m:
+            res[f"work_{direction}_mean_kJ"] = float(m.group(1))
+            res[f"work_{direction}_std_kJ"] = float(m.group(2))
+    if "work_fwd_std_kJ" in res and res.get("work_rev_std_kJ"):
+        res["work_std_ratio"] = round(
+            res["work_fwd_std_kJ"] / res["work_rev_std_kJ"], 3)
+    if "work_fwd_mean_kJ" in res and "work_rev_mean_kJ" in res:
+        # total dissipated work around the cycle (Crooks hysteresis)
+        res["hysteresis_kJ"] = round(
+            res["work_fwd_mean_kJ"] - res["work_rev_mean_kJ"], 2)
+
     # Crooks Gaussian-overlap sanity from the KS test
     res["ks_ok"] = text.count("KS-Test Ok")
     return res
@@ -249,8 +271,13 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     if not (work / "em.gro").exists():
         raise SystemExit(f"{work} not set up — run 09a_setup_pmx_edge.py first")
     n_frames = int(plan["n_switches"])
-    switch_ps = int(plan["switch_ps"])
     eq_ns = float(plan["equil_ns"])
+    # The complex leg dissipates more than the water leg -- in the tier-A pilot its
+    # forward work distribution was 2.2x wider than the reverse (12.31 vs 5.63
+    # kJ/mol) while the water leg was symmetric -- so it gets the longer switches.
+    # Slower switching reduces the dissipated work and narrows that asymmetry.
+    key = f"switch_ps_{leg}"
+    switch_ps = int(plan[key]) if plan.get(key) else int(plan["switch_ps"])
 
     print(f"    leg: {leg}  ({n_frames} switches x {switch_ps} ps, {eq_ns} ns equilibration)",
           flush=True)
@@ -271,6 +298,7 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     res = analyse(work, fwd, rev)
     res["wall_hours"] = round((time.time() - t0) / 3600, 3)
     res["n_switches"] = n_frames
+    res["switch_ps"] = switch_ps
     print(f"    leg {leg} done in {res['wall_hours']:.2f} h: "
           f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol",
           flush=True)
@@ -294,7 +322,11 @@ def main() -> None:
     # smoke-test overrides: run the identical code path at a scale that finishes in
     # minutes, so pipeline bugs surface before hours of GPU time are committed
     ap.add_argument("--switches", type=int, help="override n_switches")
-    ap.add_argument("--switch-ps", type=int, help="override switch_ps")
+    ap.add_argument("--switch-ps", type=int, help="override switch_ps (both legs)")
+    ap.add_argument("--complex-switch-ps", type=int,
+                    help="override switch_ps for the complex leg only")
+    ap.add_argument("--water-switch-ps", type=int,
+                    help="override switch_ps for the water leg only")
     ap.add_argument("--equil-ns", type=float, help="override equil_ns")
     args = ap.parse_args()
 
@@ -303,6 +335,8 @@ def main() -> None:
         raise SystemExit(f"unknown edge {args.edge}")
     p = dict(plan[args.edge])
     for key, val in (("n_switches", args.switches), ("switch_ps", args.switch_ps),
+                     ("switch_ps_complex", args.complex_switch_ps),
+                     ("switch_ps_water", args.water_switch_ps),
                      ("equil_ns", args.equil_ns)):
         if val is not None:
             p[key] = str(val)

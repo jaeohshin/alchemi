@@ -34,6 +34,15 @@ TIERS = {
     "C_heavy": (120, 200, 12, 6.50),
 }
 
+# The complex leg dissipates more than the water leg and needs slower switching.
+# Measured on the tier-A pilot (A_023__A_050, 80 x 50 ps): the complex forward work
+# distribution was 2.19x wider than the reverse (12.31 vs 5.63 kJ/mol) with
+# BAR Conv = 0.22, while the water leg was symmetric (1.14) with Conv = 0.02.
+# Switch length for the complex leg is therefore this multiple of the tier value;
+# the water leg keeps the tier value. Calibrated by
+# scripts/09c_calibrate_switch_length.py.
+COMPLEX_SWITCH_MULT = 2
+
 
 def classify(edge: dict, qc: dict) -> tuple[str, str]:
     """Return (tier, reason)."""
@@ -85,6 +94,8 @@ def main() -> None:
                 "tier": tier,
                 "n_switches": n_sw,
                 "switch_ps": sw_ps,
+                "switch_ps_complex": sw_ps * COMPLEX_SWITCH_MULT,
+                "switch_ps_water": sw_ps,
                 "equil_ns": eq_ns,
                 "est_hours_per_ff": hours,
                 "reason": reason,
@@ -104,11 +115,15 @@ def main() -> None:
     total = sum(hours.values())
 
     print(f"wrote {(NET_DIR / 'production_plan.csv').relative_to(ROOT)}  ({len(out)} edges)\n")
-    print(f"{'tier':<12} {'edges':>5} {'switches':>9} {'ps':>5} {'h/FF':>7}")
+    print(f"{'tier':<12} {'edges':>5} {'switches':>9} {'cplx ps':>8} {'wat ps':>7} {'h/FF':>7}")
     for tier in TIERS:
         n_sw, sw_ps, _, _ = TIERS[tier]
-        print(f"{tier:<12} {counts[tier]:>5} {n_sw:>9} {sw_ps:>5} {hours[tier]:>7.0f}")
-    print(f"{'TOTAL':<12} {len(out):>5} {'':>9} {'':>5} {total:>7.0f}")
+        print(f"{tier:<12} {counts[tier]:>5} {n_sw:>9} "
+              f"{sw_ps * COMPLEX_SWITCH_MULT:>8} {sw_ps:>7} {hours[tier]:>7.0f}")
+    print(f"{'TOTAL':<12} {len(out):>5} {'':>9} {'':>8} {'':>7} {total:>7.0f}")
+    print(f"\ncomplex-leg switches are {COMPLEX_SWITCH_MULT}x the tier length "
+          f"(work-asymmetry correction); the h/FF column above is the pre-MPS, "
+          f"pre-correction estimate and is superseded by the measured budget.")
     print(f"\nsingle force field : {total:.0f} h  = {total / 24:.1f} days")
     print(f"both force fields  : {2 * total:.0f} h  = {2 * total / 24:.1f} days")
     print("\nflat tier-A everywhere would be "
