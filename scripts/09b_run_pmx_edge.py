@@ -97,13 +97,13 @@ def tc_groups(leg: str) -> tuple[str, str, str]:
     return "System", TAU_T, "298.15"
 
 
-def fix_tc(mdp: Path, leg: str) -> None:
+def fix_tc(mdp: Path, leg: str, nstdhdl: str | None = None) -> None:
     grps, tau, ref = tc_groups(leg)
     text = mdp.read_text().replace("TCGRPS", grps)
     text = re.sub(r"^tau-t\s*=.*$", f"tau-t                   = {tau}", text, flags=re.M)
     text = re.sub(r"^ref-t\s*=.*$", f"ref-t                   = {ref}", text, flags=re.M)
     mdp.write_text(text)
-    assert_protocol(mdp)
+    assert_protocol(mdp, nstdhdl)
 
 
 # The settings this project has committed to following, from Gapsys et al. 2020
@@ -111,6 +111,11 @@ def fix_tc(mdp: Path, leg: str) -> None:
 # grompp is actually about to read, not on the template, because the template
 # is only the start of the story: substitutions and fix_tc both rewrite lines,
 # and a rewrite that disagrees with the protocol used to pass unnoticed.
+# Every row of the conformance table in notes/06 that an mdp file can carry.
+# The six that were here first were the ones a bug had already been found in;
+# the rest were claimed in writing as "match" and never checked, which is the
+# same gap Principle 5 was written about. A claim nobody verifies is a claim
+# about the template at best, and tau-t showed what the template is worth.
 PROTOCOL = {
     "rcoulomb": "1.1",
     "rvdw": "1.1",
@@ -118,18 +123,50 @@ PROTOCOL = {
     "vdw-modifier": "Potential-switch",
     "tau-p": "5.0",
     "ref-t": "298.15",
+    # PME grid spacing, claimed as 0.12 nm against the reference.
+    "fourierspacing": "0.12",
+    # LINCS on h-bonds.
+    "constraints": "h-bonds",
+    "constraint-algorithm": "lincs",
+    # Dispersion correction, claimed as EnerPres.
+    "DispCorr": "EnerPres",
+    # Thermostat and barostat by name, not only by their time constants. The
+    # barostat is a documented, justified departure (C-rescale for
+    # Parrinello-Rahman) and asserting it is how the departure stays the one
+    # that was argued for rather than whatever a later edit leaves behind.
+    "tcoupl": "V-rescale",
+    "pcoupl": "C-rescale",
+    # Soft core. The reference states no values, so these cannot be compared
+    # to it -- but they are ours and they must not drift.
+    "sc-alpha": "0.3",
+    "sc-power": "1",
+    "sc-sigma": "0.25",
 }
 
 
-def assert_protocol(mdp: Path) -> None:
+def assert_protocol(mdp: Path, nstdhdl: str | None = None) -> None:
+    """Check the mdp grompp is about to read against the committed protocol.
+
+    nstdhdl is the one key that legitimately differs between the two runs --
+    0 for equilibration, 1 for switching -- so it is passed in rather than
+    listed above. Passing it is how a switch run that silently stopped
+    writing dH/dl would be caught.
+    """
     text = mdp.read_text()
+    want_all = {**PROTOCOL, "tau-t": TAU_T}
+    if nstdhdl is not None:
+        want_all["nstdhdl"] = nstdhdl
     bad = []
-    for key, want in {**PROTOCOL, "tau-t": TAU_T}.items():
+    for key, want in want_all.items():
         m = re.search(rf"^{re.escape(key)}\s*=\s*(.+?)\s*$", text, flags=re.M)
         if m is None:
             bad.append(f"{key} is missing")
-        elif m.group(1).split()[0] != want:
-            bad.append(f"{key} = {m.group(1)!r}, protocol says {want}")
+        else:
+            # GROMACS reads these names case-insensitively, so a difference of
+            # case is not a departure and must not be reported as one.
+            got = m.group(1).split()[0]
+            if got.lower() != want.lower():
+                bad.append(f"{key} = {m.group(1)!r}, protocol says {want}")
     if bad:
         raise SystemExit(f"{mdp} departs from the reference protocol:\n  "
                          + "\n  ".join(bad))
@@ -224,7 +261,7 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
                    # constrained, hence continuation = no.
                    "GENVEL": "yes", "CONTINUATION": "no",
                    "GENSEED": str(gen_seed), "LDSEED": str(ld_seed)})
-        fix_tc(mdp, leg)
+        fix_tc(mdp, leg, nstdhdl="0")
         run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
              "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr",
              "-maxwarn", "4"], cwd=work)
@@ -313,7 +350,7 @@ def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
     mdp = sdir / "switch.mdp"
     write_mdp(CFG_DIR / "pmx_switch.mdp", mdp,
               {"NSTEPS": str(nsteps), "INITLAMBDA": init_lambda, "DELTALAMBDA": delta})
-    fix_tc(mdp, leg)
+    fix_tc(mdp, leg, nstdhdl="1")
 
     todo, partial = [], 0
     for i, f in enumerate(frames):

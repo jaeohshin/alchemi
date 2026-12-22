@@ -500,6 +500,20 @@ sits with the claim rather than with the status quo.
 
 Reference = Gapsys 2020 unless noted.
 
+Every row below that an mdp file can carry is now asserted by
+`09b.assert_protocol()` against the file grompp is about to read — 16 keys
+plus `nstdhdl`, up from the 6 that were added the day `tau-t` was caught. The
+rest were claimed here as **match** and checked by nobody, which is the gap
+Principle 5 exists for: a claim nobody verifies is a claim about the template,
+and `tau-t` showed what a template is worth. Verified both ways — the real
+generated mdps pass, and `fourierspacing`, `DispCorr`, `sc-alpha`, `pcoupl`
+and `constraints` are each caught when perturbed. Case differences are
+accepted, since GROMACS reads these names case-insensitively.
+
+Rows the mdp cannot carry — water model, salt, box shape, solvent buffer,
+replicate count, SIMD — are setup or hardware and still rest on `09i verify`
+and `09e`.
+
 | parameter | reference | here | status |
 |---|---|---|---|
 | equilibration per end state | 6 ns NPT | 6 ns (tier A) | **match** |
