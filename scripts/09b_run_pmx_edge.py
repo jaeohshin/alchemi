@@ -56,6 +56,18 @@ def write_mdp(template: Path, out: Path, subs: dict[str, str]) -> None:
     text = template.read_text()
     for k, v in subs.items():
         text = text.replace(k, v)
+    # A charge-bridge complex leg carries a flat-bottom restraint on the
+    # co-alchemical ion (written by 09a). It must be present in EVERY stage --
+    # equilibration and both switching directions -- because the frames that seed
+    # the switches are drawn from the restrained ensemble; applying it to only
+    # some stages would sample one ensemble and integrate work in another.
+    # equilibration mdps are written in the leg dir, switching mdps one level
+    # below it (switchAB/, switchBA/), so look in both
+    for cand in (out.parent / "pull_coion.mdp",
+                 out.parent.parent / "pull_coion.mdp"):
+        if cand.exists():
+            text = text.rstrip() + "\n\n" + cand.read_text()
+            break
     out.write_text(text)
 
 

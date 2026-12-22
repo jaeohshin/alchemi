@@ -151,6 +151,124 @@ def split_off_co_ion(top: Path) -> None:
     top.write_text("\n".join(out) + "\n")
 
 
+def write_co_ion_restraint(work: Path) -> None:
+    """Flat-bottom restraint keeping the co-alchemical ion out of the protein's
+    electrostatic near field, written as an mdp fragment for 09b to append.
+
+    Why the co-ion needs this
+    -------------------------
+    The co-alchemical ion only cancels in ddG = dG(complex) - dG(water) if its
+    discharging free energy is the same in both legs. Unrestrained it is not: this
+    protease carries chain charges of -6 and +5, so a free Na+ is electrostatically
+    drawn to the negative face and discharges from a biased environment, while in
+    the water leg it always sits in bulk. Near a -6 patch at 0.5 nm the screened
+    potential is of order -11 kJ/mol per unit charge, against a ddG signal of
+    -8.15 kJ/mol -- a first-order error, and one that is invisible afterwards: all
+    four bridges would be biased the same way, and a cycle spanning both charge
+    islands traverses one bridge forward and another backward, so a common bias
+    cancels in the cycle and cycle closure cannot detect it.
+
+    Why it is applied only to the complex leg
+    -----------------------------------------
+    The restraint is lambda-independent -- identical in state A and state B -- so
+    whatever free energy it contributes is the same in both end states and cancels
+    exactly within that leg's dG, including the entropy of confining the ion to a
+    sub-volume. It is therefore legitimate to restrain one leg and not the other.
+    Its only job is to exclude protein-surface configurations, which have no
+    counterpart in the water leg; the water leg has no protein and needs nothing.
+
+    Geometry, measured rather than assumed
+    --------------------------------------
+    Distance from the LIGAND is a poor coordinate here: measured on this system,
+    even 3.8-4.0 nm from the ligand, 10.8% of solvent positions are still within
+    1.0 nm of protein (5th percentile 0.84 nm), because the protein is not
+    spherical about the ligand (median extent 1.94 nm, max 3.40 nm). The restraint
+    is therefore referenced to the protein centre of mass.
+
+    A spherical exclusion guarantees a separation of only (R_min - max_extent), so
+    guaranteeing 1.0 nm everywhere would need R_min = max_extent + 1.0 = 4.14 nm.
+    That exceeds the minimum-image limit of this box (half the shortest lattice
+    translation, 3.98 nm at -d 1.3), where a distance stops being well defined. So
+    1 nm cannot be guaranteed in a box of this size; R_min = max_extent + 0.5 nm
+    is used, which measures as ~1.2 nm typical separation with rare ~0.5 nm
+    excursions -- a large improvement on an unrestrained, actively attracted ion.
+    Verify the realised distribution afterwards with 09f; do not assume it held.
+    """
+    import numpy as np
+
+    gro = work / "solv_ions.gro"
+    lines = gro.read_text().splitlines()
+    n = int(lines[1])
+    resn, names, xyz = [], [], []
+    for l in lines[2:2 + n]:
+        resn.append(l[5:10].strip())
+        names.append(l[10:15].strip())
+        xyz.append((float(l[20:28]), float(l[28:36]), float(l[36:44])))
+    xyz = np.array(xyz)
+    resn = np.array(resn)
+
+    prot = ~np.isin(resn, ["SOL", "NA", "CL", "LIG"])
+    if not prot.any():
+        return
+    pcom = xyz[prot].mean(axis=0)
+    extent = float(np.linalg.norm(xyz[prot] - pcom, axis=1).max())
+
+    # box: minimum-image distances are only well defined out to half the
+    # shortest lattice translation
+    f = [float(x) for x in lines[2 + n].split()]
+    while len(f) < 9:
+        f.append(0.0)
+    H = np.array([[f[0], f[3], f[4]], [f[5], f[1], f[6]], [f[7], f[8], f[2]]]).T
+    import itertools
+    tr = [np.linalg.norm(H @ np.array(v))
+          for v in itertools.product((-1, 0, 1), repeat=3) if any(v)]
+    max_meaningful = min(tr) / 2.0
+
+    r_min = extent + 0.5
+    capped = False
+    if r_min > max_meaningful - 0.2:
+        r_min = max_meaningful - 0.2
+        capped = True
+
+    # the co-ion is the last NA-named atom; split_off_co_ion kept coordinate order
+    na_idx = [i for i, (r, a) in enumerate(zip(resn, names)) if r == "NA"]
+    if not na_idx:
+        return
+    co = na_idx[-1] + 1                      # 1-based for the index file
+
+    with (work / "index.ndx").open("a") as fh:
+        fh.write(f"\n[ CoIon ]\n{co}\n")
+
+    (work / "pull_coion.mdp").write_text(
+        "; ---- co-alchemical ion restraint (written by 09a) ----\n"
+        "; Flat-bottom: zero force while the ion is further than pull-coord1-init\n"
+        "; from the protein centre of mass, harmonic only if it comes closer.\n"
+        f"; protein extent from COM = {extent:.3f} nm; minimum-image limit = "
+        f"{max_meaningful:.3f} nm{'; CAPPED by that limit' if capped else ''}\n"
+        "; lambda-independent, so it cancels within this leg's dG.\n"
+        "pull                    = yes\n"
+        "pull-ngroups            = 2\n"
+        "pull-ncoords            = 1\n"
+        "pull-group1-name        = Protein\n"
+        "pull-group2-name        = CoIon\n"
+        "; the protein spans more than half the box, so its COM must be referenced\n"
+        "; to the previous step rather than to a single wrapped atom\n"
+        "pull-pbc-ref-prev-step-com = yes\n"
+        "pull-coord1-type        = flat-bottom-high\n"
+        "pull-coord1-geometry    = distance\n"
+        "pull-coord1-groups      = 1 2\n"
+        "pull-coord1-dim         = Y Y Y\n"
+        "pull-coord1-start       = no\n"
+        f"pull-coord1-init        = {r_min:.3f}\n"
+        "pull-coord1-k           = 1000\n"
+        "pull-nstxout            = 0\n"
+        "pull-nstfout            = 0\n"
+    )
+    print(f"  [complex] co-ion restraint: flat-bottom below {r_min:.2f} nm from "
+          f"protein COM (extent {extent:.2f}, min-image limit {max_meaningful:.2f}"
+          f"{', capped' if capped else ''}), co-ion atom {co}")
+
+
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
               box_d: float | None = None) -> Path:
     edge_id = edge["edge_id"]
@@ -247,6 +365,9 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
         ndx_cmd = 'q\n'
     run_gmx(["make_ndx", "-f", "solv_ions.gro", "-o", "index.ndx"], cwd=work,
             stdin_text=ndx_cmd)
+
+    if is_bridge and leg == "complex":
+        write_co_ion_restraint(work)
 
     # ---- energy minimisation (also the first real test that the topology is sane) ----
     run_gmx(["grompp", "-f", str(CFG_DIR / "em.mdp"), "-c", "solv_ions.gro",
