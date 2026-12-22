@@ -94,41 +94,79 @@ def fix_tc(mdp: Path, leg: str) -> None:
     mdp.write_text(text)
 
 
-def gpu_mdrun(deffnm: str, work: Path, ntomp: int, pinoffset: int = 0) -> None:
-    run([str(GMX), "mdrun", "-deffnm", deffnm, "-ntmpi", "1", "-ntomp", str(ntomp),
-         "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu",
-         "-pin", "on", "-pinoffset", str(pinoffset), "-pinstride", "1"], cwd=work)
+def gpu_mdrun(deffnm: str, work: Path, ntomp: int, pinoffset: int = 0,
+              cpi: bool = False) -> None:
+    cmd = [str(GMX), "mdrun", "-deffnm", deffnm, "-ntmpi", "1", "-ntomp", str(ntomp),
+           "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu",
+           "-pin", "on", "-pinoffset", str(pinoffset), "-pinstride", "1"]
+    if cpi:
+        # Continue from the checkpoint, appending to the existing trr/edr/log.
+        # mdrun truncates those files back to the checkpoint's step first, so the
+        # trajectory stays exactly as if the run had never been interrupted --
+        # which is what lets extract_frames keep treating it as one piece.
+        cmd += ["-cpi", f"{deffnm}.cpt", "-append"]
+    run(cmd, cwd=work)
 
 
 def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
                 ntomp: int, pinoffset: int = 0) -> Path:
     """Run equilibrium MD at one end state; return the trajectory with velocities."""
     tag = f"eq{state}"
-    # Reuse only a *completed* run. mdrun writes the final confout (<tag>.gro) only
-    # when it finishes, so a .trr without it is a truncated leftover from an
-    # interrupted run and must be redone -- silently reusing it would quietly
-    # shorten the sampling.
-    if (work / f"{tag}.trr").exists() and (work / f"{tag}.gro").exists():
-        print(f"      {tag}: already complete, reusing", flush=True)
-        return work / f"{tag}.trr"
-    if (work / f"{tag}.trr").exists():
-        print(f"      {tag}: incomplete trajectory from an interrupted run "
-              f"(no {tag}.gro) — rerunning", flush=True)
-        for junk in (f"{tag}.trr", f"{tag}.cpt", f"{tag}_prev.cpt", f"{tag}.edr",
-                     f"{tag}.log"):
-            (work / junk).unlink(missing_ok=True)
     nsteps = int(eq_ns * 1000 / DT_PS)
     # discard the first 20% as further equilibration, then take n_frames evenly
     nstframe = max(1, int(nsteps * 0.8) // n_frames)
-    mdp = work / f"{tag}.mdp"
-    write_mdp(CFG_DIR / "pmx_eq.mdp", mdp,
-              {"NSTEPS": str(nsteps), "INITLAMBDA": str(state), "NSTFRAME": str(nstframe)})
-    fix_tc(mdp, leg)
-    run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
-         "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr", "-maxwarn", "4"], cwd=work)
+    # The sampling this trajectory is meant to represent. A checkpoint may only be
+    # resumed into a run asking for the same thing: continuing a 6 ns checkpoint
+    # under a 12 ns plan would silently deliver 6 ns of sampling with 12 ns of
+    # frame spacing.
+    want = {"eq_ns": eq_ns, "nsteps": nsteps, "nstframe": nstframe,
+            "n_frames": n_frames, "state": state}
+    pfile = work / f"{tag}.params.json"
+    try:
+        have = json.loads(pfile.read_text()) if pfile.exists() else None
+    except json.JSONDecodeError:
+        have = None
+    # Runs made before this marker existed have no params file; a completed one
+    # (its .gro is present) is still trusted, since the plan has not changed under it.
+    same = have == want or (have is None and (work / f"{tag}.gro").exists())
+
+    # mdrun writes the final confout (<tag>.gro) only when it reaches the last
+    # step, so .gro is the completion marker.
+    if (work / f"{tag}.trr").exists() and (work / f"{tag}.gro").exists() and same:
+        print(f"      {tag}: already complete, reusing", flush=True)
+        return work / f"{tag}.trr"
+
+    resume = False
+    if (work / f"{tag}.cpt").exists() and (work / f"{tag}.tpr").exists() and same \
+            and not (work / f"{tag}.gro").exists():
+        # Interrupted part way -- a SLURM time limit, a preemption, a Ctrl-C.
+        # mdrun -cpi -append rewinds trr/edr/log to the checkpoint and carries on
+        # to the tpr's nsteps, so no sampling is lost and none is double counted.
+        resume = True
+        print(f"      {tag}: resuming from checkpoint ({tag}.cpt)", flush=True)
+    elif (work / f"{tag}.trr").exists() or (work / f"{tag}.cpt").exists():
+        why = ("the plan changed since it was written" if not same
+               else f"no usable {tag}.cpt")
+        print(f"      {tag}: discarding an interrupted run — {why}", flush=True)
+        for junk in (f"{tag}.trr", f"{tag}.cpt", f"{tag}_prev.cpt", f"{tag}.edr",
+                     f"{tag}.log", f"{tag}.gro"):
+            (work / junk).unlink(missing_ok=True)
+
+    if not resume:
+        mdp = work / f"{tag}.mdp"
+        write_mdp(CFG_DIR / "pmx_eq.mdp", mdp,
+                  {"NSTEPS": str(nsteps), "INITLAMBDA": str(state),
+                   "NSTFRAME": str(nstframe)})
+        fix_tc(mdp, leg)
+        run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
+             "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr",
+             "-maxwarn", "4"], cwd=work)
+        pfile.write_text(json.dumps(want, indent=2))
+
     t0 = time.time()
-    gpu_mdrun(tag, work, ntomp, pinoffset)
-    print(f"      {tag}: {eq_ns} ns in {(time.time() - t0) / 60:.1f} min", flush=True)
+    gpu_mdrun(tag, work, ntomp, pinoffset, cpi=resume)
+    print(f"      {tag}: {eq_ns} ns {'resumed and ' if resume else ''}done in "
+          f"{(time.time() - t0) / 60:.1f} min", flush=True)
     return work / f"{tag}.trr"
 
 

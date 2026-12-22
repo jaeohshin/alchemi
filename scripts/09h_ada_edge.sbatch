@@ -27,11 +27,13 @@
 #                       time, so cores matter nearly as much as the GPU: par is
 #                       derived from whatever SLURM actually grants, below.
 #   --time=24:00:00     matches what other users on this cluster request. A tier-C
-#                       edge took 3.7 h on 12 desktop cores, so this is generous --
-#                       deliberately, because equilibration is NOT resumable (see
-#                       the caveat at the end).
-#   --requeue           safe because the switching stage resumes: 09b keeps every
-#                       complete dH/dl file and discards truncated ones.
+#                       edge took 3.4 h on 12 desktop cores, so this is generous.
+#   --requeue           safe: both stages of 09b resume. Switching keeps every
+#                       complete dH/dl file and discards truncated ones;
+#                       equilibration continues with mdrun -cpi -append from its
+#                       last checkpoint. A requeue therefore costs at most the
+#                       work since the last checkpoint -- GROMACS writes one every
+#                       15 minutes by default.
 #
 # NOTE: this script has not yet been run on ada. Nothing here has been validated
 # against the real scheduler -- treat the first submission as a test.
@@ -90,9 +92,3 @@ $PY -u scripts/09b_run_pmx_edge.py --edge "$EDGE" --ff "$FF" \
 $PY -u scripts/09e_check_finite_size.py --edge "$EDGE" --ff "$FF" || true
 
 echo "=== edge ${EDGE} [${FF}] finished $(date -Is)"
-
-# CAVEAT, not yet addressed: equilibration does not resume. 09b reuses an
-# equilibration only when its final .gro exists, so a job killed during the
-# 12 ns end-state runs repeats them from zero (~1 h). Surviving a requeue
-# cleanly would need mdrun -cpi; until then keep --time generous rather than
-# tight, and do not rely on --requeue to make a short limit safe.
