@@ -396,6 +396,14 @@ def main() -> None:
     ap.add_argument("--eq-ntomp", type=int, default=8,
                     help="OpenMP threads per equilibration job; the two end states "
                          "run concurrently, so 2 x this should fit the core count")
+    ap.add_argument("--reserve-cores", type=int, default=0, metavar="N",
+                    help="leave N cores free for other work on this machine; par "
+                         "and --eq-ntomp are derived from what is left. Because "
+                         "every job is pinned from core 0 upwards, the reserved "
+                         "cores are the top N and nothing of ours is scheduled "
+                         "there. Costs throughput roughly in proportion, since "
+                         "the alchemical non-bonded kernel runs on the CPU and "
+                         "is about half of a switch's wall time.")
     ap.add_argument("--allow-no-mps", action="store_true",
                     help="proceed even if the CUDA MPS daemon is not running")
     # smoke-test overrides: run the identical code path at a scale that finishes in
@@ -424,6 +432,16 @@ def main() -> None:
           f"charge_bridge={p['is_charge_bridge']}", flush=True)
 
     ncores = os.cpu_count() or 1
+    if args.reserve_cores:
+        budget = ncores - args.reserve_cores
+        if budget < 2:
+            raise SystemExit(f"  --reserve-cores {args.reserve_cores} leaves only "
+                             f"{budget} of {ncores} cores — nothing to run on.")
+        args.par = max(1, budget // args.ntomp)
+        args.eq_ntomp = max(1, budget // 2)
+        print(f"  reserving {args.reserve_cores} of {ncores} cores for other work "
+              f"-> par={args.par} x ntomp={args.ntomp}, eq-ntomp={args.eq_ntomp}",
+              flush=True)
     if args.par * args.ntomp > ncores:
         print(f"  WARNING: par x ntomp = {args.par * args.ntomp} exceeds "
               f"{ncores} cores — jobs will contend", flush=True)
