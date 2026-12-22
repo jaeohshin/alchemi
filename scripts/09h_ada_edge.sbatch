@@ -51,6 +51,39 @@
 #                       work since the last checkpoint -- GROMACS writes one every
 #                       15 minutes by default.
 #
+# HOW THIS QUEUE ACTUALLY SCHEDULES, measured with scontrol show config:
+#
+#   PriorityWeightAge, FairShare, JobSize, QOS, Partition, Assoc -- all 0.
+#   Every job therefore has priority 1 and the order is strict FIFO by job id.
+#   Nothing earns a better place: not a small request, not an unused share, not
+#   waiting. Only submitting earlier.
+#
+#   PreemptMode = OFF. Once a task starts it runs to the end; --requeue covers
+#   node failure, nothing else.
+#
+#   SchedulerType = sched/backfill, but every pending job on this cluster asks
+#   for exactly one GPU, so no reservation gap ever opens and backfill has
+#   nothing to fill. Declaring --time buys no advantage here. It is kept
+#   because it is honest and costs nothing.
+#
+#   MaxTime = UNLIMITED and DefaultTime = NONE, so most people submit with no
+#   time limit at all. Their jobs end when they end.
+#
+# Which leads to the way this project queues work, and it is the local idiom --
+# half the queue is in JobHeldUser at any time:
+#
+#   sbatch --hold --array=1-216%6 scripts/09h_ada_edge.sbatch jobs_r23.txt gaff2
+#
+# --hold fixes the job id, and so the place in line, while the tasks consume
+# nothing and block nobody. Release them when the work is actually ready:
+#
+#   scontrol release <jobid>
+#
+# %6 caps how many run at once. All 432 tasks can sit in the queue holding
+# their positions without ever taking more than 6 of the cluster's 16 4090s --
+# which matters in a FIFO queue with no fairshare, where everything anyone
+# submits later waits behind us.
+#
 # ada's policy is that jobs go through SLURM. The login node has two idle
 # 4090s and they are not ours to take: measured there, equilibration ran at 20
 # ps/min against the desktop's 230 -- 11.5x slower, because the node caps at

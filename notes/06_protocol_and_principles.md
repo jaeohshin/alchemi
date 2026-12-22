@@ -76,6 +76,19 @@ are not ours to take. Running there also measures badly: equilibration managed
 `09h_ada_edge.sbatch`, which drives the same campaign queue as a desktop
 worker.
 
+**How ada's queue schedules** (measured 2026-12-23): every `PriorityWeight*` is
+0, so all jobs sit at priority 1 and the order is strict FIFO by job id —
+nothing earns a better place except submitting earlier. `PreemptMode = OFF`, so
+a started task always finishes. Backfill is on but useless here: every pending
+job asks for one GPU, so no reservation gap ever opens. `MaxTime` is unlimited
+and most users submit with no limit at all.
+
+The consequence, and the local idiom: submit with `--hold` to fix the job id and
+the place in line while consuming nothing, then `scontrol release` when the work
+is genuinely ready. `%N` on the array caps concurrency, so all 432 tasks can
+hold their positions without taking more than N GPUs — which matters in a FIFO
+queue with no fairshare, where everything submitted later waits behind us.
+
 **Division of work:** the desktop runs replicate 1, ada runs replicates 2 and
 3. Not a hash split, because ada's availability is not ours to predict — all 22
 cluster GPUs are allocated and ~74 jobs are queued ahead of us at equal
