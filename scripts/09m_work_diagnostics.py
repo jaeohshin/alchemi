@@ -185,6 +185,46 @@ def assess_leg(legdir: Path) -> dict | None:
     return out
 
 
+def leg_drifts(res: dict | None) -> tuple[bool | None, str]:
+    """Does this leg show the end-state-relaxation signature?
+
+    Returns (verdict, one-line reason). None means we cannot tell -- no work
+    values on disk -- which is not the same as "no drift" and must not be
+    treated as one.
+
+    This is the question that decides which knob to turn when BAR Conv is far
+    from zero, and the two answers come from two different papers:
+
+      drift present  -> the end state was still relaxing while the frames
+                        were being taken (Baumann 2021: work versus
+                        transition index is the end-state diagnostic,
+                        because frames are extracted in time order).
+                        Remedy: longer equilibration.
+
+      no drift       -> the end states are stationary and the two directions
+                        still fail to reconcile, so the transitions
+                        themselves are too fast (Gapsys 2021, Commun. Chem.,
+                        escalated a flagged charged ligand 500 ps -> 1 ns on
+                        exactly this evidence). Remedy: longer switches.
+
+    Getting this backwards wastes the budget on the knob that cannot help.
+    """
+    if res is None:
+        return None, "no work values on disk for this leg"
+    worst, why = 0.0, ""
+    for d in ("fwd", "rev"):
+        r = res.get(d)
+        if not r:
+            continue
+        sig, frac = r.get("drift_sigma") or 0, r.get("drift_as_fraction_of_std") or 0
+        if sig > worst:
+            worst, why = sig, (f"{d}: {r['drift_kJ']:+.1f} kJ/mol across the run, "
+                               f"{sig:.1f} sigma, {frac:.2f} of the width")
+        if sig > 3 and frac > 0.5:
+            return True, why
+    return False, (why or "no direction read") + " — inside the distribution width"
+
+
 def assess_run(edge: str, ff: str, rep: int) -> dict | None:
     base = RUN_ROOT / edge / ff / f"r{rep}"
     legs = {}

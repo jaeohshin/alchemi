@@ -1,6 +1,6 @@
 # Operating principles and protocol conformance
 
-Five standing rules for this project, and a conformance table against the
+Six standing rules for this project, and a conformance table against the
 protocol this method was validated with. Written 2026-12-22.
 
 ---
@@ -162,6 +162,59 @@ coupling times, and a departure stops the run. The general rule it encodes:
 This is why Principle 4 asks for the reason and not only the result — but a
 recorded reason still does not prove the number reached the simulation. That
 takes an assertion.
+
+---
+
+## Principle 6 — A remedy must name the measurement that chooses it
+
+Found 2026-12-23, in code I had written two days earlier.
+
+The unattended driver had one written remedy: if the charge bridge's water leg
+came back with BAR Conv far from zero, double that leg's equilibration. The
+prose around it was confident and the arithmetic was right. The choice was a
+guess.
+
+BAR Conv far from zero says the two directions do not reconcile. It does not
+say why, and the two candidate causes take opposite remedies:
+
+| what the work values show | what it means | what to lengthen |
+|---|---|---|
+| work drifts with transition index | the end state was still relaxing while frames were taken (Baumann 2021) | `equil_ns` |
+| work stationary, Conv still bad | end states sampled, transitions too fast (Gapsys 2021) | `switch_ps` |
+
+Frames are extracted in time order and `dhdl<i>` indexes that order, so the
+transition index *is* simulation time. That is what makes the drift test able
+to separate the two at no GPU cost, from work values already on disk.
+
+The literature does not support the guess I made. No published study
+prescribes a charge-specific equilibration length; Gapsys 2020 ran one
+protocol for all 482 perturbations and contains no net-charge-changing pairs
+at all. The one per-leg convergence dataset (Zhang & Chodera 2023) finds the
+*complex* leg is the slow one — 27/28 apo legs converge within 10 ns/replica
+while 7/28 complex legs do not — and states outright that introducing a
+counterion to accommodate a charge change "does not significantly contribute
+to slow convergence". Gapsys 2021 met this exact symptom on a charged ligand
+and escalated the switch, 500 ps → 1 ns, with the second doubling to 2 ns
+buying almost nothing.
+
+> A remedy that does not name its diagnostic is a preference. Two knobs, one
+> symptom, and no test between them means the unattended system spends GPU
+> time on a coin flip — and reports success either way, because a rerun that
+> changes nothing still exits 0.
+
+Fixed by `09m.leg_drifts()`, which returns three answers, not two: drift,
+no drift, and **cannot tell**. The third is not the second. With no work
+values on disk the driver stops and says so, rather than defaulting to
+whichever knob the author happened to favour.
+
+Two smaller faults surfaced in the same place, both of which would have made
+the fix cosmetic:
+
+- The remedy hardcoded `12 → 24 ns` and `50 → 100 ps`. The bridge is tier C:
+  it runs at 200 ps, not 50. It now reads what the leg actually ran at.
+- `cycle()` called the remedy and returned `True` regardless. A remedy that
+  refused to choose would have been recorded as a STOP in the report and then
+  silently carried on. The verdict now propagates.
 
 ---
 

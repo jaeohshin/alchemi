@@ -484,6 +484,10 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     res["n_switches"] = n_frames
     res["replicate"] = replicate
     res["switch_ps"] = switch_ps
+    # Record the equilibration this leg actually ran at, next to the switch
+    # length, so a later remedy can read what to double instead of assuming
+    # the tier default. The two legs can differ.
+    res["equil_ns"] = eq_ns
     print(f"    leg {leg} done in {res['wall_hours']:.2f} h: "
           f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol",
           flush=True)
@@ -529,8 +533,12 @@ def assess(summary: dict, results: dict) -> dict:
         conv_err = res.get("BAR_convergence_err") or 0.0
         if conv is not None and abs(conv) > max(0.5, 3 * conv_err):
             flags.append(f"{leg}: BAR Conv = {conv:+.2f} is far from zero — "
-                         f"end-state sampling is suspect; lengthen equil_ns "
-                         f"rather than switch_ps")
+                         f"the two directions do not reconcile. Run 09m on "
+                         f"this leg before changing a parameter: work that "
+                         f"drifts with transition index means the end state "
+                         f"was still relaxing (lengthen equil_ns); work that "
+                         f"is stationary means the switch is too fast "
+                         f"(lengthen switch_ps). Conv alone does not say which")
     # Do the estimators agree? Disagreement beyond the BAR error bar is the
     # practical symptom of a broken Gaussian assumption.
     bar = summary.get("ddG_BAR_kcal")

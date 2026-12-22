@@ -57,6 +57,11 @@ _spec = importlib.util.spec_from_file_location(
 GATE = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(GATE)
 
+_wspec = importlib.util.spec_from_file_location(
+    "_work", SCRIPTS / "09m_work_diagnostics.py")
+WORK = importlib.util.module_from_spec(_wspec)
+_wspec.loader.exec_module(WORK)
+
 BRIDGE = GATE.BRIDGE
 TRIANGLE = GATE.TRIANGLE
 # Two more triangles, for cycle closure at n=3 cycles rather than n=1. Both are
@@ -183,25 +188,87 @@ def plan_steps() -> list[dict]:
 # something to improvise on unattended.
 
 def remedy_q2(st: dict) -> bool:
-    """Bridge water leg not converged -> give that leg alone twice the time."""
-    if done(BRIDGE, "gaff2", 1) and (RUN_ROOT / BRIDGE / "gaff2" / "r1"
-                                     / "water" / "eq0.params.json").exists():
-        pass
-    record(st, "remedy",
-           f"rerun {BRIDGE} water leg at 24 ns (from 12 ns)",
-           "the water leg's BAR Conv is far from zero while the complex leg "
-           "is clean, so the two legs are not converging at the same rate. "
-           "Doubling only the water leg costs a fraction of doubling both: "
-           "the complex leg has six times the atoms and no symptom. If Conv "
-           "comes back inside 3 sigma, equil_ns_water is the parameter that "
-           "was wrong; if it does not, the problem is not equilibration "
-           "length and a person should look.")
+    """Bridge water leg not converged -> lengthen whichever knob the work
+    values actually indict.
+
+    The first version of this function assumed the answer was equilibration
+    and doubled equil_ns_water. That was a guess dressed as a decision, and
+    the literature does not support it: no published study prescribes a
+    charge-specific equilibration length, and the one per-leg convergence
+    dataset (Zhang & Chodera 2023) finds the *complex* leg is the slow one
+    and states outright that adding a counterion to balance a charge change
+    "does not significantly contribute to slow convergence". Meanwhile
+    Gapsys 2021 responded to exactly this symptom -- a convergence measure
+    far from zero on a charged ligand -- by lengthening the switch, not the
+    equilibration.
+
+    So the remedy now asks the data which it is, using the one diagnostic
+    that separates them: work versus transition index. Frames are extracted
+    in time order, so that index is simulation time.
+    """
+    legdir = RUN_ROOT / BRIDGE / "gaff2" / "r1" / "water"
+    drifts, why = WORK.leg_drifts(WORK.assess_leg(legdir))
+
+    if drifts is None:
+        record(st, "STOP", "cannot choose a remedy for the water leg",
+               "BAR Conv is far from zero, but there are no work values on "
+               f"disk for {legdir} ({why}), so the drift test cannot run. "
+               "Without it the choice between 'equilibrate longer' and "
+               "'switch slower' is a coin flip, and both cost real GPU time. "
+               "Rerun the leg with --keep-raw so 09m has something to read.")
+        return False
+
+    # Read what the leg actually ran at rather than assuming the defaults --
+    # the bridge is tier C, so neither knob is at its tier-A value.
+    summ = RUN_ROOT / BRIDGE / "gaff2" / "r1" / "edge_summary.json"
+    top = json.loads(summ.read_text())
+    leg = top.get("legs", {}).get("water", {})
+    # Summaries written before 09b recorded equil_ns per leg keep it at the
+    # top level, so fall back rather than refusing a run already on disk.
+    eq_now = float(leg.get("equil_ns")
+                   or top.get("equil_ns_water")
+                   or top.get("equil_ns") or 0)
+    sw_now = int(leg.get("switch_ps") or 0)
+    if not eq_now or not sw_now:
+        record(st, "STOP", "cannot choose a remedy for the water leg",
+               f"{summ} does not record what the water leg ran at "
+               f"(equil_ns={eq_now!r}, switch_ps={sw_now!r}), so 'double it' "
+               "has no defined meaning. A person should look.")
+        return False
+
+    if drifts:
+        knob = f"equil_ns_water {eq_now:g} -> {2 * eq_now:g} ns"
+        args = ["--water-equil-ns", f"{2 * eq_now:g}"]
+        because = ("the water leg's work values drift with transition index "
+                   f"({why}), which is the end state still relaxing while "
+                   "the frames were taken (Baumann 2021). Equilibration is "
+                   "the knob that fixes that; a slower switch would not. "
+                   "Doubling only this leg costs a fraction of doubling both "
+                   "-- the complex leg has six times the atoms and no symptom.")
+    else:
+        knob = f"water switch_ps {sw_now} -> {2 * sw_now} ps"
+        args = ["--water-switch-ps", str(2 * sw_now)]
+        because = ("the water leg's work values are stationary in transition "
+                   f"index ({why}), so the end states are sampled and the "
+                   "transitions themselves are too fast to reconcile. This is "
+                   "the case Gapsys 2021 met on a charged ligand and answered "
+                   "by escalating the switch, not the equilibration. One "
+                   "doubling is the first rung of their ladder; their second "
+                   "doubling bought almost nothing, so this stops at one "
+                   "without a person. The water box is the cheap leg -- the "
+                   "same doubling on the complex leg would not be affordable.")
+
+    record(st, "remedy", f"rerun {BRIDGE} water leg: {knob}", because)
     rc = run([str(PY), "-u", str(SCRIPTS / "09b_run_pmx_edge.py"),
               "--edge", BRIDGE, "--ff", "gaff2", "--replicate", "1",
-              "--water-equil-ns", "24"] + BUDGET)
+              "--keep-raw"] + args + BUDGET)
     v, note = GATE.q_water_equil()
-    record(st, "measured", f"water leg at 24 ns -> {v}", "re-read after the "
-           "rerun", note)
+    record(st, "measured", f"{knob} -> {v}",
+           "re-read after the rerun. If Conv is now inside 3 sigma, that knob "
+           "was the wrong one and is now right for this edge alone -- it is "
+           "still one edge, and freezing a parameter on it is a person's call. "
+           "If Conv is still out, neither knob is the problem and the next "
+           "step is not more GPU time.", note)
     return rc == 0
 
 
@@ -275,8 +342,10 @@ def cycle(st: dict) -> bool:
             record(st, "STOP", f"{name} failed and has no written remedy",
                    "stopping rather than improvising. " + verdicts[name][1])
             return False
-        fn(st)
-        return True
+        # Propagate the remedy's verdict. A remedy that could not choose, or
+        # whose rerun failed, returns False and must stop the driver -- not be
+        # swallowed into "handled, carry on".
+        return fn(st)
 
     if pending:
         record(st, "run", "the protocol gate",
