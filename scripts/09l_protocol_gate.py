@@ -78,9 +78,43 @@ CAL_LO_PS = 50
 CAL_HI_PS = 200
 
 
+# Same discipline as 09g, and for the same reason. The gate spawns 09g, which
+# spawns 09b, which spawns a dozen gmx processes; without a shared process
+# group, stopping the gate leaves every one of them running, writing into a run
+# directory whose lock has just been released. Learned by doing it: killing the
+# gate on 2026-12-23 orphaned six mdruns.
+_child: subprocess.Popen | None = None
+
+
+def stop_child(grace: float = 120.0) -> None:
+    if _child is None or _child.poll() is not None:
+        return
+    try:
+        os.killpg(os.getpgid(_child.pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return
+    try:
+        _child.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(_child.pid), signal.SIGKILL)
+            _child.wait(timeout=30)
+        except (ProcessLookupError, PermissionError,
+                subprocess.TimeoutExpired):
+            pass
+
+
 def run(cmd: list[str], **kw) -> int:
+    global _child
     print(f"\n$ {' '.join(str(c) for c in cmd)}\n", flush=True)
-    return subprocess.run(cmd, cwd=ROOT, **kw).returncode
+    _child = subprocess.Popen(cmd, cwd=ROOT, start_new_session=True, **kw)
+    try:
+        return _child.wait()
+    except KeyboardInterrupt:
+        stop_child()
+        raise
+    finally:
+        _child = None
 
 
 def campaign(extra: list[str], run_args: list[str]) -> int:
