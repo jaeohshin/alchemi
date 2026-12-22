@@ -151,7 +151,8 @@ def split_off_co_ion(top: Path) -> None:
     top.write_text("\n".join(out) + "\n")
 
 
-def setup_leg(edge: dict, ff: str, leg: str, force: bool) -> Path:
+def setup_leg(edge: dict, ff: str, leg: str, force: bool,
+              box_d: float | None = None) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
     is_bridge = int(edge["is_charge_bridge"])
@@ -196,14 +197,34 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool) -> Path:
 
     # ---- coordinates: mergedA.pdb is already in the pocket frame ----
     run_gmx(["editconf", "-f", str(hybrid_dir / "mergedA.pdb"), "-o", "lig.gro"], cwd=work)
+    # Solvent buffer. Petrov et al. JCTC 2024 (doi:10.1021/acs.jctc.3c00757) find
+    # charge-change free energies are box-size independent in a NEUTRAL box once
+    # the solvent buffer exceeds 1 nm, which is why the co-alchemical ion makes an
+    # analytical finite-size correction unnecessary -- but only if that 1 nm
+    # actually holds during the run.
+    #
+    # It does not hold automatically: -d is applied to the energy-minimised solute,
+    # and NPT equilibration then shrinks the box while the solute rotates and
+    # drifts. Measured on A_052__A_052_q2 built with -d 1.0, the complex leg
+    # realised only 0.874 nm (lambda=0) and 0.841 nm (lambda=1) over 12 ns --
+    # below the threshold it was built to meet. Charge bridges therefore get a
+    # wider buffer, chosen so the realised value stays above 1 nm with margin.
+    # Verify with scripts/09e_check_finite_size.py; do not assume.
+    if box_d is None:
+        if leg == "complex":
+            box_d = 1.3 if is_bridge else 1.0
+        else:
+            box_d = 1.4 if is_bridge else 1.2
     if leg == "complex":
         merge_gro(REC_DIR / "receptor_ff14sb.gro", work / "lig.gro",
                   work / "init.gro", f"DENV2 NS2B-NS3 + hybrid {edge_id}")
-        box = ["editconf", "-f", "init.gro", "-o", "boxed.gro", "-c", "-d", "1.0",
-               "-bt", "dodecahedron"]
+        box = ["editconf", "-f", "init.gro", "-o", "boxed.gro", "-c",
+               "-d", f"{box_d}", "-bt", "dodecahedron"]
     else:
-        box = ["editconf", "-f", "lig.gro", "-o", "boxed.gro", "-c", "-d", "1.2",
-               "-bt", "dodecahedron"]
+        box = ["editconf", "-f", "lig.gro", "-o", "boxed.gro", "-c",
+               "-d", f"{box_d}", "-bt", "dodecahedron"]
+    print(f"  [{leg}] solvent buffer -d {box_d} nm"
+          + ("  (widened: charge bridge)" if is_bridge else ""))
     run_gmx(box, cwd=work)
 
     run_gmx(["solvate", "-cp", "boxed.gro", "-cs", "spc216.gro", "-o", "solvated.gro",
@@ -249,6 +270,10 @@ def main() -> None:
     ap.add_argument("--ff", default="gaff2", choices=("gaff2", "openff230"))
     ap.add_argument("--leg", choices=("complex", "water"), action="append")
     ap.add_argument("--force", action="store_true", help="rebuild if the directory exists")
+    ap.add_argument("--box-d", type=float, default=None,
+                    help="solvent buffer in nm passed to editconf -d; default "
+                         "1.0 complex / 1.2 water, widened to 1.3 / 1.4 for "
+                         "charge bridges (see 09e_check_finite_size.py)")
     args = ap.parse_args()
 
     edges = {r["edge_id"]: r for r in csv.DictReader((NET_DIR / "edges.csv").open())}
@@ -260,7 +285,7 @@ def main() -> None:
     print(f"edge {args.edge} [{args.ff}]  qA={edge['qA']} qB={edge['qB']}  "
           f"charge_bridge={edge['is_charge_bridge']}")
     for leg in legs:
-        setup_leg(edge, args.ff, leg, args.force)
+        setup_leg(edge, args.ff, leg, args.force, args.box_d)
 
 
 if __name__ == "__main__":
