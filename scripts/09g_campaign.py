@@ -38,6 +38,7 @@ import argparse
 import csv
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -258,11 +259,63 @@ def human(n: float) -> str:
 
 # -------------------------------------------------------------- execution ---
 
+# The child of the moment, so that an interrupted worker can stop its gmx
+# processes before it lets go of the lock. Releasing a lock while mdrun is
+# still writing into that directory is worse than leaving a stale one: another
+# worker would take the run and two mdruns would share the files.
+_child: subprocess.Popen | None = None
+
+
 def step(script: str, args: list[str], log) -> int:
+    global _child
     cmd = [str(PY), "-u", str(SCRIPTS / script)] + args
     log.write(f"\n$ {' '.join(cmd)}\n")
     log.flush()
-    return subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+    # start_new_session puts the child and everything it spawns -- 09b, and the
+    # gmx processes under it -- in one process group that can be signalled as a
+    # unit. Without it, killing the worker leaves a dozen orphaned mdruns.
+    _child = subprocess.Popen(cmd, cwd=ROOT, stdout=log,
+                              stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        return _child.wait()
+    except KeyboardInterrupt:
+        # Stop the group HERE, while the handle is still set. Clearing _child
+        # in a finally and stopping the group further up the stack does not
+        # work: the finally runs as the exception propagates, so the caller
+        # finds _child already None and the gmx processes are orphaned -- the
+        # worker exits, the lock is released, and mdrun keeps writing into a
+        # directory the next worker is free to take.
+        stop_child()
+        raise
+    finally:
+        _child = None
+
+
+def stop_child(grace: float = 120.0) -> None:
+    """SIGTERM the child's whole process group and wait for it to go.
+
+    GROMACS writes a checkpoint when it is asked to stop, so the grace period
+    buys back the sampling since the last automatic one; mdrun is then resumed
+    with -cpi by whichever worker takes the run next.
+    """
+    if _child is None or _child.poll() is not None:
+        return
+    try:
+        os.killpg(os.getpgid(_child.pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return
+    try:
+        _child.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        print("    child did not stop in time; killing it", flush=True)
+        try:
+            os.killpg(os.getpgid(_child.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            _child.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
@@ -291,6 +344,15 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
                 step("09e_check_finite_size.py", common, log)
                 step("09j_aggregate_replicates.py",
                      ["--edge", edge, "--ff", ff], log)
+    except KeyboardInterrupt:
+        # step() has already stopped the process group and waited for it, so
+        # by here nothing of this run is still writing and the lock is safe to
+        # release. stop_child is called again only to cover an interrupt that
+        # arrives between two steps.
+        stop_child()
+        print(f"  {job['key']}: stopped; it resumes from its checkpoint",
+              flush=True)
+        raise
     finally:
         drop_lock(edge, ff, rep)
 
@@ -357,6 +419,18 @@ def main() -> None:
                     help="extra arguments passed straight to 09b, after --; "
                          "e.g. -- --ntomp 2 --reserve-cores 4")
     opts = ap.parse_args()
+
+    # A worker is stopped with SIGTERM more often than it ends by itself -- a
+    # reboot, a restart to pick up a code change, scancel on a SLURM node.
+    # Python does not run `finally` for a default SIGTERM, so without this the
+    # lock outlives the worker and --status reports a run as live until the
+    # stale check notices the dead pid. Raising KeyboardInterrupt instead lets
+    # run_one's finally release the lock, and the exit code still says the run
+    # did not finish.
+    def _term(signum, frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _term)
 
     reps = tuple(int(x) for x in opts.replicates.split(",") if x.strip())
     only = None
@@ -429,14 +503,20 @@ def main() -> None:
 
     print(f"campaign on {opts.site}: {len(q)} run(s) queued", flush=True)
     taken = 0
-    for job in q:
-        if opts.limit and taken >= opts.limit:
-            print(f"--limit {opts.limit} reached")
-            break
-        if is_done(job["edge"], job["ff"], job["replicate"]):
-            continue              # finished by the other site while we worked
-        run_one(job, state, opts)
-        taken += 1
+    try:
+        for job in q:
+            if opts.limit and taken >= opts.limit:
+                print(f"--limit {opts.limit} reached")
+                break
+            if is_done(job["edge"], job["ff"], job["replicate"]):
+                continue          # finished by the other site while we worked
+            run_one(job, state, opts)
+            taken += 1
+    except KeyboardInterrupt as e:
+        print(f"\ncampaign stopped ({e}) after {taken} run(s); the in-flight "
+              f"run resumes from its checkpoint when a worker takes it again",
+              flush=True)
+        raise SystemExit(130)
     print(f"campaign pass finished: {taken} run(s) attempted", flush=True)
 
 

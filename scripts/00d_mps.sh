@@ -31,8 +31,15 @@ MPS_ROOT="${MPS_ROOT:-$HOME/.cache/alchemi-mps}"
 export CUDA_MPS_PIPE_DIRECTORY="$MPS_ROOT/pipe"
 export CUDA_MPS_LOG_DIRECTORY="$MPS_ROOT/log"
 
+# Liveness is asked of THIS pipe directory, not of the process table. ada's
+# login node has two 4090s and therefore wants two daemons, one per GPU with
+# its own pipe directory and its own CUDA_VISIBLE_DEVICES; a plain pgrep for
+# nvidia-cuda-mps-control would see the first daemon and refuse to start the
+# second, leaving the second GPU's switches silently time-sliced.
 _mps_running() {
-    pgrep -u "$(id -u)" -f nvidia-cuda-mps-control >/dev/null 2>&1
+    [[ -e "$CUDA_MPS_PIPE_DIRECTORY/control" ]] || return 1
+    echo get_default_active_thread_percentage \
+        | timeout 5 nvidia-cuda-mps-control >/dev/null 2>&1
 }
 
 case "${1:-status}" in
