@@ -42,6 +42,11 @@ RUN_ROOT = ROOT / "outputs" / "pmx_runs"
 
 DT_PS = 0.002
 
+# What 09o's end-state pose test can and cannot see, measured on the bridge edge
+# by displacing state B's ligand by a known amount: it fires at 0.20 nm and is
+# silent at 0.15, and a same-state control reads +0.002 +- 0.009 nm.
+POSE_FLOOR_NOTE = "detects a shift of ~0.2 nm, silent below ~0.15"
+
 
 def run(cmd: list[str], cwd: Path, stdin_text: str | None = None, quiet: bool = True) -> str:
     env = os.environ.copy()
@@ -545,6 +550,30 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     return res
 
 
+def pose_check(base: Path) -> dict:
+    """Did the ligand keep its pose, and do both end states agree on it?
+
+    Run here, at the end of the edge, because the equilibration trajectories it
+    reads are the first thing the housekeeping deletes (09g.TIDY_GLOBS). It is
+    the Mey-checklist item that nothing else in this project covers: every other
+    diagnostic is computed per leg and would look perfectly healthy for an edge
+    whose two end states had settled into different binding modes.
+
+    Never allowed to fail an edge. The measurement is already on disk by the
+    time this runs; a broken check must cost the diagnostic, not the run.
+    """
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "_pose", Path(__file__).resolve().parent / "09o_pose_check.py")
+        pose = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pose)
+        return {leg: pose.assess_leg(base / leg) for leg in ("complex", "water")
+                if (base / leg).is_dir()}
+    except Exception as e:                                  # noqa: BLE001
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
 def assess(summary: dict, results: dict) -> dict:
     """Decide which estimator this edge's dG may be read from, and why.
 
@@ -738,6 +767,8 @@ def main() -> None:
             summary[f"ddG_{est}_err_kcal"] = round(err_kj / 4.184, 3)
 
     summary["qc"] = assess(summary, results)
+    summary["pose"] = pose_check(RUN_ROOT / args.edge / args.ff
+                                 / f"r{args.replicate}")
 
     out = RUN_ROOT / args.edge / args.ff / f"r{args.replicate}" / "edge_summary.json"
     out.write_text(json.dumps(summary, indent=2))
@@ -755,6 +786,20 @@ def main() -> None:
     print(f"  primary estimator: {qc['primary_estimator']}")
     for flag in qc["flags"]:
         print(f"  ! {flag}")
+    for leg, p in summary["pose"].items():
+        if not isinstance(p, dict):
+            continue
+        if "status" in p:
+            print(f"  pose [{leg}]: {p['status']}")
+            continue
+        a = p.get("end_state_agreement", {})
+        if a.get("within_state_A_nm") is not None:
+            print(f"  pose [{leg}]: end states {a['between_states_nm']:.3f} nm apart "
+                  f"against {a['within_state_A_nm']:.3f} nm within state A "
+                  f"(excess {a['excess_nm']:+.3f} +- {a['excess_err_nm']:.3f} nm; "
+                  f"{POSE_FLOOR_NOTE})")
+        for flag in p.get("flags", []):
+            print(f"  ! pose [{leg}]: {flag}")
     print(f"  wrote {out.relative_to(ROOT)}")
 
 

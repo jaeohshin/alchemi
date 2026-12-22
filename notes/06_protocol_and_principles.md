@@ -275,6 +275,10 @@ All five were checked on 2026-12-23 against data constructed to pass them.
 or that failing data could. They are struck through below with what replaced
 them. Nothing here is a matter of taste: each line is a measurement.
 
+A sixth was added and broken the same day, in the first draft of 09o: proof
+that writing the principle down does not stop you breaking it. It is the last
+entry.
+
 - ~~cycle closure vs 1.0 kcal/mol~~ — **audited and replaced 2026-12-23.**
   No uncertainty was propagated onto the closure at all, so the fixed
   tolerance had a false-positive rate that swung with an error nobody
@@ -375,6 +379,97 @@ them. Nothing here is a matter of taste: each line is a measurement.
   route is Baumann's comparison at **fixed total cost** — more short switches
   against fewer long ones — which is a different experiment, not more of this
   one. That decision is the user's: it governs 511 of the remaining 916 GPU-h.
+
+- ~~end-state pose agreement vs 0.10 nm~~ — **written and replaced within the
+  hour, 2026-12-23.** The first draft of `09o_pose_check.py` flagged an edge
+  whose two end states' ligand positions differed by more than 0.10 nm, on the
+  reasoning that 0.2 nm is the literature's "same pose" tolerance so half of it
+  is safe. The healthy charge bridge measures **0.153 nm** between states —
+  against **0.144 nm of jitter within state B itself**. The threshold failed
+  data that passes its own null, exactly the failure mode this principle names,
+  in a file written to serve the principle.
+
+  Replaced by a null measured per edge from the same frames: the between-state
+  RMSD is read against the **within-state** RMSD of the same edge, and only the
+  excess is tested. Two real edges, both clean:
+
+  | edge | within state A | between states | excess | sigma |
+  |---|---|---|---|---|
+  | `A_018__A_035` charge bridge, tier C | 0.096 nm | 0.153 nm | **+0.057 ± 0.008** | 7.3 |
+  | `A_002__A_020` tier A | 0.085 nm | 0.085 nm | **+0.000 ± 0.007** | 0.1 |
+
+  The bridge's excess is resolved at 7 sigma and still below the 0.10 nm floor,
+  which is the point of having a floor in nanometres as well as a sigma: the
+  edge removes a CF3 group, so state B's ligand settling 0.6 Å into the vacated
+  volume is the expected physics, not a defect. A sigma test alone would have
+  failed it.
+
+  Sensitivity, measured by displacing state B's ligand by a known amount along
+  a fixed axis and recomputing: fires at **0.20 nm**, silent at 0.15, and a
+  same-state control (state A's own second half split in two) reads
+  **+0.002 ± 0.009 nm**. So it detects a rigid pose shift of about 2 Å. A real
+  binding-mode flip moves a ligand much further than that, so this is the
+  conservative end of what it catches.
+
+---
+
+## The pose check, and what it cannot see
+
+`09o_pose_check.py`, added 2026-12-23. It answers the Mey checklist item that
+nothing else in this project touched — "check your ligands have the same,
+biologically correct binding pose" — and it matters because **every other
+diagnostic here is computed per leg.** An edge whose two end states had settled
+into different binding modes would show healthy work distributions, a tidy BAR
+error, a flat discard scan and a clean cycle closure, and the ΔΔG would still
+be meaningless. Nothing would have said a word.
+
+It costs no GPU time: it reads the equilibration trajectories the edge has
+already written. It runs inside `09b` at the end of the edge, before
+`09g.TIDY_GLOBS` deletes `eq?.trr`, and writes `pose_check.json` per leg plus a
+`pose` block in `edge_summary.json`.
+
+Three things it does that are easy to get wrong, each of which it got wrong
+first:
+
+1. **Dummy atoms are excluded.** In a pmx hybrid topology the atoms that exist
+   only in state B are present in state A as non-interacting ghosts, so their
+   coordinates there are meaningless. The bridge edge has 33 heavy atoms real
+   in state A and 28 real in both; comparing all 33 across states compares five
+   phantom positions. Cross-state comparisons use the intersection, each
+   within-state comparison the atoms real in that state.
+
+2. **PBC is left to GROMACS.** `trjconv -pbc cluster` over protein+ligand. Two
+   hand-rolled attempts were wrong: the first assumed a diagonal box, and the
+   system runs in a rhombic dodecahedron, which read as a **5.95 nm** pose
+   change. Fixing that left a subtler one — `trjconv -pbc mol`'s per-molecule
+   wrapping had put the NS2B chain one lattice vector from NS3 in 2 of 151
+   frames, which threw the Cartesian fit by 3.2 nm and read as a 2.05 nm ligand
+   excursion **in a frame where the ligand was still in contact with the
+   protein at 0.26 nm**. Both artifacts looked exactly like the catastrophic
+   finding the script exists to report.
+
+3. **The reference frame is excluded from its own null.** The reference is
+   state A's last frame, so leaving it in the within-state set contributes an
+   exact zero and biases the null downward.
+
+What it cannot see, stated so nobody reads more into a pass than is there:
+
+- It compares **the second halves of two equilibrations**, not the switching
+  trajectories. A pose that holds for 12 ns and breaks during a 200 ps switch
+  is invisible.
+- It is **one replicate's worth of sampling of one basin**. Agreement means the
+  two end states relaxed into the same basin from the same starting structure,
+  which they were always likely to do; it is not evidence that the basin is the
+  crystallographic one. Nothing here checks the pose against experiment.
+- It measures a **rigid displacement well and a torsional rearrangement
+  poorly**: a ring flip that leaves heavy atoms near their old positions moves
+  the RMSD very little. Baumann's work-versus-χ-dihedral correlation is the
+  diagnostic for that, and it is still not written.
+- On the **water leg it reports nothing**, because a binding pose is not
+  defined there. A ligand-conformer check for the water leg does not exist.
+- Once an edge is tidied, only `em/eq0/eq1.gro` survive, so a later re-run gets
+  the between-state number **with no within-state null to read it against** —
+  and the script says so rather than quoting the bare number.
 
 ---
 
