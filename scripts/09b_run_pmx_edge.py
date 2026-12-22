@@ -442,7 +442,14 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     if not (work / "em.gro").exists():
         raise SystemExit(f"{work} not set up — run 09a_setup_pmx_edge.py first")
     n_frames = int(plan["n_switches"])
-    eq_ns = float(plan["equil_ns"])
+    # Per-leg equilibration, mirroring the per-leg switch length the plan
+    # already carries. It exists because a charge bridge's water leg showed a
+    # BAR Conv six sigma from zero while its complex leg was clean: the legs do
+    # not converge at the same rate, and without this the only way to give the
+    # water leg more sampling was to give the complex leg -- six times the
+    # atoms -- the same, which is most of the cost for none of the problem.
+    key_eq = f"equil_ns_{leg}"
+    eq_ns = float(plan[key_eq]) if plan.get(key_eq) else float(plan["equil_ns"])
     # Per-leg switch length. The complex leg's forward work distribution is 2.2x
     # wider than its reverse (12.31 vs 5.63 kJ/mol) while the water leg is
     # symmetric (1.14), but the 09c calibration showed that a 4x longer switch
@@ -580,7 +587,11 @@ def main() -> None:
                     help="override switch_ps for the complex leg only")
     ap.add_argument("--water-switch-ps", type=int,
                     help="override switch_ps for the water leg only")
-    ap.add_argument("--equil-ns", type=float, help="override equil_ns")
+    ap.add_argument("--equil-ns", type=float, help="override equil_ns (both legs)")
+    ap.add_argument("--complex-equil-ns", type=float,
+                    help="override equil_ns for the complex leg only")
+    ap.add_argument("--water-equil-ns", type=float,
+                    help="override equil_ns for the water leg only")
     args = ap.parse_args()
 
     plan = {r["edge_id"]: r for r in csv.DictReader((NET_DIR / "production_plan.csv").open())}
@@ -590,7 +601,9 @@ def main() -> None:
     for key, val in (("n_switches", args.switches), ("switch_ps", args.switch_ps),
                      ("switch_ps_complex", args.complex_switch_ps),
                      ("switch_ps_water", args.water_switch_ps),
-                     ("equil_ns", args.equil_ns)):
+                     ("equil_ns", args.equil_ns),
+                     ("equil_ns_complex", args.complex_equil_ns),
+                     ("equil_ns_water", args.water_equil_ns)):
         if val is not None:
             p[key] = str(val)
             print(f"  OVERRIDE {key} = {val}")
@@ -633,6 +646,9 @@ def main() -> None:
         "is_charge_bridge": int(p["is_charge_bridge"]),
         "n_switches": int(p["n_switches"]), "switch_ps": int(p["switch_ps"]),
         "equil_ns": float(p["equil_ns"]),
+        "equil_ns_complex": float(p.get("equil_ns_complex")
+                                  or p["equil_ns"]),
+        "equil_ns_water": float(p.get("equil_ns_water") or p["equil_ns"]),
         # Recorded so that wall times are only ever compared like with like: the
         # tier-A pilot switched serially and cost 3x what the MPS pipeline does.
         "par": args.par, "ntomp": args.ntomp, "eq_ntomp": args.eq_ntomp,

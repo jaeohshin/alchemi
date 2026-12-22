@@ -186,11 +186,13 @@ def q_openff() -> tuple[str, str]:
                   f"(disagreement is expected -- the two are averaged)")
 
 
-def cycle_closure(ff: str) -> tuple[float, list[str]] | None:
-    """Signed sum of ddG around TRIANGLE, following each edge's own direction."""
+def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
+                  ) -> tuple[float, list[str]] | None:
+    """Signed sum of ddG around a triangle, following each edge's direction."""
+    triangle = triangle or TRIANGLE
     rows = {r["edge_id"]: r for r in plan_rows()}
     nodes: list[str] = []
-    for e in TRIANGLE:
+    for e in triangle:
         r = rows[e]
         for n in (r["species_A"], r["species_B"]):
             if n not in nodes:
@@ -204,7 +206,7 @@ def cycle_closure(ff: str) -> tuple[float, list[str]] | None:
     loop = [(a, b), (b, c), (c, a)]
     total, parts = 0.0, []
     for u, v in loop:
-        edge = next((e for e in TRIANGLE
+        edge = next((e for e in triangle
                      if {rows[e]["species_A"], rows[e]["species_B"]} == {u, v}),
                     None)
         if edge is None:
