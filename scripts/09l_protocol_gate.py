@@ -68,11 +68,14 @@ BRIDGE = "A_018__A_035"
 # closed loop the network has, so it is the cheapest possible closure test.
 TRIANGLE = ("A_002__A_020", "A_020__A_050", "A_002__A_050")
 
-# Switch lengths to compare on the tier-C bridge. 200 ps is what the plan
-# assigns it; 50 ps is the tier-A value the calibration validated. If dG
-# agrees within the replicate-scale uncertainty, tier C is overspending 4x on
-# the complex leg.
-CAL_PS = (50, 200)
+# The tier-C bridge's complex leg is compared at two switch lengths: 200 ps,
+# which the plan assigns it, against 50 ps, the tier-A value the earlier
+# calibration validated. Only the 50 ps point is run here. The 200 ps point is
+# step 1's own complex leg -- same edge, same equilibration, same frames, same
+# switch length -- so re-running it under _calibration would be 240 switches,
+# 1.3 h at the measured 20 s each, to reproduce a number already on disk.
+CAL_LO_PS = 50
+CAL_HI_PS = 200
 
 
 def run(cmd: list[str], **kw) -> int:
@@ -211,22 +214,24 @@ def q_cycle() -> tuple[str, str]:
 
 def q_tier_switch() -> tuple[str, str]:
     """Question 1: does a tier-C edge need its 200 ps complex switch?"""
-    got = {}
-    for ps in CAL_PS:
-        f = CAL_ROOT / f"{BRIDGE}_gaff2_r1_complex_{ps}ps" / "calibration.json"
-        if f.exists():
-            try:
-                got[ps] = json.loads(f.read_text())
-            except json.JSONDecodeError:
-                pass
-    if len(got) < len(CAL_PS):
-        miss = [ps for ps in CAL_PS if ps not in got]
-        return "pending", f"calibration missing at {miss} ps"
-    lo, hi = min(CAL_PS), max(CAL_PS)
-    d_lo = got[lo]["BAR"]["dG_kJ"]
-    d_hi = got[hi]["BAR"]["dG_kJ"]
-    e_lo = got[lo]["BAR"]["err_kJ"]
-    e_hi = got[hi]["BAR"]["err_kJ"]
+    f = CAL_ROOT / f"{BRIDGE}_gaff2_r1_complex_{CAL_LO_PS}ps" / "calibration.json"
+    if not f.exists():
+        return "pending", f"the {CAL_LO_PS} ps calibration has not run"
+    try:
+        lo_res = json.loads(f.read_text())
+    except json.JSONDecodeError:
+        return "pending", f"{f} is not readable yet"
+    s = summary(BRIDGE, "gaff2")
+    if s is None:
+        return "pending", f"{BRIDGE} [gaff2] r1 has not finished"
+    hi_res = (s.get("legs") or {}).get("complex") or {}
+    if not hi_res.get("BAR"):
+        return "pending", "the production complex leg has no BAR result"
+    lo, hi = CAL_LO_PS, CAL_HI_PS
+    d_lo = lo_res["BAR"]["dG_kJ"]
+    d_hi = hi_res["BAR"]["dG_kJ"]
+    e_lo = lo_res["BAR"]["err_kJ"]
+    e_hi = hi_res["BAR"]["err_kJ"]
     gap = abs(d_lo - d_hi)
     comb = (e_lo ** 2 + e_hi ** 2) ** 0.5
     note = (f"{lo} ps: {d_lo:.2f} +- {e_lo:.2f} kJ/mol; "
@@ -320,14 +325,13 @@ def main() -> None:
 
         # Step 4 -- switch-length calibration on the tier-C bridge, reusing
         # step 1's equilibration so only the switching stage differs.
-        print("\n### step 4/4: switch length on a tier-C edge (question 1)",
-              flush=True)
-        for ps in CAL_PS:
-            run([str(PY), "-u", str(SCRIPTS / "09c_calibrate_switch_length.py"),
-                 "--edge", BRIDGE, "--ff", "gaff2", "--leg", "complex",
-                 "--replicate", "1", "--switch-ps", str(ps),
-                 "--switches", "120", "--par", str(opts.par),
-                 "--ntomp", str(opts.ntomp)])
+        print(f"\n### step 4/4: the same tier-C complex leg at {CAL_LO_PS} ps, "
+              f"against step 1's {CAL_HI_PS} ps (question 1)", flush=True)
+        run([str(PY), "-u", str(SCRIPTS / "09c_calibrate_switch_length.py"),
+             "--edge", BRIDGE, "--ff", "gaff2", "--leg", "complex",
+             "--replicate", "1", "--switch-ps", str(CAL_LO_PS),
+             "--switches", "120", "--par", str(opts.par),
+             "--ntomp", str(opts.ntomp)])
     except KeyboardInterrupt as e:
         print(f"\ngate stopped ({e}); every step resumes where it left off",
               flush=True)
