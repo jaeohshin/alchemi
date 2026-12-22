@@ -466,6 +466,10 @@ def main() -> None:
         "is_charge_bridge": int(p["is_charge_bridge"]),
         "n_switches": int(p["n_switches"]), "switch_ps": int(p["switch_ps"]),
         "equil_ns": float(p["equil_ns"]),
+        # Recorded so that wall times are only ever compared like with like: the
+        # tier-A pilot switched serially and cost 3x what the MPS pipeline does.
+        "par": args.par, "ntomp": args.ntomp, "eq_ntomp": args.eq_ntomp,
+        "reserved_cores": args.reserve_cores,
         "legs": {k: {kk: vv for kk, vv in v.items() if kk != "raw"}
                  for k, v in results.items()},
         "total_wall_hours": round((time.time() - t0) / 3600, 3),
