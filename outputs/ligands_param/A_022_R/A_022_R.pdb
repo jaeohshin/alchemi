@@ -1,0 +1,77 @@
+COMPND    A_022_R
+HETATM    1  C1  LIG L   1     -48.173  18.978   5.279  1.00  0.00           C  
+HETATM    2  C2  LIG L   1     -46.922  19.008   4.442  1.00  0.00           C  
+HETATM    3  C3  LIG L   1     -45.961  18.012   4.627  1.00  0.00           C  
+HETATM    4  C4  LIG L   1     -44.781  18.022   3.886  1.00  0.00           C  
+HETATM    5  C5  LIG L   1     -44.515  19.028   2.955  1.00  0.00           C  
+HETATM    6  N1  LIG L   1     -43.260  18.978   2.305  1.00  0.00           N  
+HETATM    7  C6  LIG L   1     -42.636  20.024   1.661  1.00  0.00           C  
+HETATM    8  O1  LIG L   1     -43.045  21.176   1.571  1.00  0.00           O  
+HETATM    9  C7  LIG L   1     -41.282  19.740   1.112  1.00  0.00           C  
+HETATM   10  C8  LIG L   1     -40.940  18.511   0.542  1.00  0.00           C  
+HETATM   11  C9  LIG L   1     -39.662  18.299   0.026  1.00  0.00           C  
+HETATM   12  CL1 LIG L   1     -39.268  16.821  -0.733  1.00  0.00          CL  
+HETATM   13  C10 LIG L   1     -38.771  19.366   0.058  1.00  0.00           C  
+HETATM   14  N2  LIG L   1     -37.499  19.536  -0.393  1.00  0.00           N  
+HETATM   15  C11 LIG L   1     -37.155  20.854  -0.285  1.00  0.00           C  
+HETATM   16  N3  LIG L   1     -36.001  21.308  -0.802  1.00  0.00           N  
+HETATM   17  C12 LIG L   1     -35.534  22.695  -0.770  1.00  0.00           C  
+HETATM   18  C13 LIG L   1     -34.906  23.051   0.573  1.00  0.00           C  
+HETATM   19  C14 LIG L   1     -36.030  23.618   1.426  1.00  0.00           C  
+HETATM   20  N4  LIG L   1     -37.135  23.923   0.473  1.00  0.00           N1+
+HETATM   21  C15 LIG L   1     -36.611  23.773  -0.920  1.00  0.00           C  
+HETATM   22  N5  LIG L   1     -38.082  21.517   0.364  1.00  0.00           N  
+HETATM   23  C16 LIG L   1     -39.099  20.609   0.571  1.00  0.00           C  
+HETATM   24  C17 LIG L   1     -40.361  20.801   1.133  1.00  0.00           C  
+HETATM   25  C18 LIG L   1     -45.477  20.014   2.746  1.00  0.00           C  
+HETATM   26  C19 LIG L   1     -46.674  20.025   3.496  1.00  0.00           C  
+HETATM   27  C20 LIG L   1     -47.681  21.114   3.247  1.00  0.00           C  
+HETATM   28  H1  LIG L   1     -48.274  18.025   5.811  1.00  0.00           H  
+HETATM   29  H2  LIG L   1     -49.064  19.090   4.653  1.00  0.00           H  
+HETATM   30  H3  LIG L   1     -48.145  19.780   6.024  1.00  0.00           H  
+HETATM   31  H4  LIG L   1     -46.122  17.219   5.355  1.00  0.00           H  
+HETATM   32  H5  LIG L   1     -44.063  17.232   4.064  1.00  0.00           H  
+HETATM   33  H6  LIG L   1     -42.725  18.134   2.460  1.00  0.00           H  
+HETATM   34  H7  LIG L   1     -41.684  17.726   0.456  1.00  0.00           H  
+HETATM   35  H8  LIG L   1     -36.939  18.820  -0.826  1.00  0.00           H  
+HETATM   36  H9  LIG L   1     -35.317  20.647  -1.180  1.00  0.00           H  
+HETATM   37  H10 LIG L   1     -34.793  22.798  -1.570  1.00  0.00           H  
+HETATM   38  H11 LIG L   1     -34.145  23.827   0.423  1.00  0.00           H  
+HETATM   39  H12 LIG L   1     -34.416  22.211   1.066  1.00  0.00           H  
+HETATM   40  H13 LIG L   1     -35.748  24.547   1.930  1.00  0.00           H  
+HETATM   41  H14 LIG L   1     -36.411  22.899   2.157  1.00  0.00           H  
+HETATM   42  H15 LIG L   1     -37.822  23.144   0.577  1.00  0.00           H  
+HETATM   43  H16 LIG L   1     -37.648  24.792   0.654  1.00  0.00           H  
+HETATM   44  H17 LIG L   1     -36.182  24.741  -1.195  1.00  0.00           H  
+HETATM   45  H18 LIG L   1     -37.439  23.517  -1.589  1.00  0.00           H  
+HETATM   46  H19 LIG L   1     -40.646  21.770   1.533  1.00  0.00           H  
+HETATM   47  H20 LIG L   1     -45.319  20.794   2.007  1.00  0.00           H  
+HETATM   48  H21 LIG L   1     -48.539  20.714   2.699  1.00  0.00           H  
+HETATM   49  H22 LIG L   1     -47.252  21.932   2.659  1.00  0.00           H  
+HETATM   50  H23 LIG L   1     -48.024  21.550   4.190  1.00  0.00           H  
+CONECT    1    2   28   29   30
+CONECT    2    3   26   26
+CONECT    3    4    4   31
+CONECT    4    5   32
+CONECT    5    6   25   25
+CONECT    6    7   33
+CONECT    7    8    8    9
+CONECT    9   10   10   24
+CONECT   10   11   34
+CONECT   11   12   13   13
+CONECT   13   14   23
+CONECT   14   15   35
+CONECT   15   16   22   22
+CONECT   16   17   36
+CONECT   17   18   21   37
+CONECT   18   19   38   39
+CONECT   19   20   40   41
+CONECT   20   21   42   43
+CONECT   21   44   45
+CONECT   22   23
+CONECT   23   24   24
+CONECT   24   46
+CONECT   25   26   47
+CONECT   26   27
+CONECT   27   48   49   50
+END

@@ -1,5 +1,6 @@
-# Python / environments
+# Python / environments / local builds
 .venv/
+.local/
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
@@ -10,6 +11,11 @@ data/raw/.cache/
 # Heavy GROMACS simulation outputs / trajectories / backups
 outputs/gmx_em_dryrun/
 outputs/gmx_em_loop_fixed/
+outputs/pilot_md/*/*.gro
+outputs/pilot_md/*/*.pdb
+outputs/pilot_md/*/*.ndx
+outputs/pilot_md/*/*.itp
+outputs/pilot_md/*/*.top
 *.trr
 *.xtc
 *.edr

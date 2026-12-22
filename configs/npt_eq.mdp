@@ -1,0 +1,43 @@
+; 200 ps NPT equilibration with heavy-atom position restraints (298.15 K, 1.0 bar)
+define                  = -DPOSRES -DPOSRES_LIG
+integrator              = md
+dt                      = 0.002
+nsteps                  = 100000        ; 200 ps
+
+nstxout-compressed      = 5000          ; 10 ps
+nstenergy               = 1000          ; 2 ps
+nstlog                  = 1000
+
+continuation            = yes
+constraint-algorithm    = lincs
+constraints             = h-bonds
+lincs-iter              = 1
+lincs-order             = 4
+
+cutoff-scheme           = Verlet
+nstlist                 = 20
+pbc                     = xyz
+
+coulombtype             = PME
+pme-order               = 4
+fourierspacing          = 0.12
+rcoulomb                = 1.0
+
+vdwtype                 = Cut-off
+vdw-modifier            = Potential-shift-Verlet
+rvdw                    = 1.0
+DispCorr                = EnerPres
+
+tcoupl                  = V-rescale
+tc-grps                 = Protein_LIG Water_and_ions
+tau-t                   = 0.5     0.5
+ref-t                   = 298.15  298.15
+
+pcoupl                  = C-rescale
+pcoupltype              = isotropic
+tau-p                   = 5.0
+ref-p                   = 1.0
+compressibility         = 4.5e-5
+refcoord-scaling        = com
+
+gen-vel                 = no

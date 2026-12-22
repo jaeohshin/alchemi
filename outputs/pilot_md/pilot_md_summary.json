@@ -1,0 +1,110 @@
+[
+  {
+    "run": "A_027_q1_openff230",
+    "n_frames": 1001,
+    "sim_time_ns": 10.0,
+    "ns_per_day": 1468.895,
+    "ns3_bb_rmsd_A": "1.02 \u00b1 0.11",
+    "ns2b_bb_rmsd_A": "0.96 \u00b1 0.14",
+    "ns2b_hairpin_78_85_rmsd_A": "0.99 \u00b1 0.28",
+    "lig_heavy_rmsd_A": "3.62 \u00b1 1.37",
+    "lig_heavy_rmsd_last5ns_A": "4.44 \u00b1 0.23",
+    "n1_waters_within_3p5A": "1.11 \u00b1 0.88",
+    "interactions": {
+      "N4_azetidine...B:ASP129.OD": {
+        "mean_A": 3.17,
+        "std_A": 0.85,
+        "occ_lt_3p5A_pct": 80.8
+      },
+      "N4_azetidine...B:GLY159.O": {
+        "mean_A": 4.97,
+        "std_A": 1.55,
+        "occ_lt_3p5A_pct": 25.8
+      },
+      "N2_bz_NH...B:PHE130.O": {
+        "mean_A": 3.21,
+        "std_A": 0.54,
+        "occ_lt_3p5A_pct": 69.9
+      },
+      "N3_exo_NH...B:ASP129.OD": {
+        "mean_A": 2.9,
+        "std_A": 0.37,
+        "occ_lt_3p5A_pct": 96.1
+      },
+      "N_amide...B:GLY151.O": {
+        "mean_A": 5.17,
+        "std_A": 0.65,
+        "occ_lt_3p5A_pct": 2.1
+      },
+      "N1_isoindoline...A:ASP81.O": {
+        "mean_A": 8.84,
+        "std_A": 3.07,
+        "occ_lt_3p5A_pct": 12.8
+      },
+      "N1_isoindoline...A:ASP81.OD": {
+        "mean_A": 9.6,
+        "std_A": 2.88,
+        "occ_lt_3p5A_pct": 0.2
+      },
+      "N1_isoindoline...A:GLY82.O": {
+        "mean_A": 10.4,
+        "std_A": 3.43,
+        "occ_lt_3p5A_pct": 0.0
+      }
+    }
+  },
+  {
+    "run": "A_027_q2_openff230",
+    "n_frames": 1001,
+    "sim_time_ns": 10.0,
+    "ns_per_day": 1445.071,
+    "ns3_bb_rmsd_A": "1.17 \u00b1 0.13",
+    "ns2b_bb_rmsd_A": "0.98 \u00b1 0.14",
+    "ns2b_hairpin_78_85_rmsd_A": "0.95 \u00b1 0.22",
+    "lig_heavy_rmsd_A": "0.85 \u00b1 0.19",
+    "lig_heavy_rmsd_last5ns_A": "0.84 \u00b1 0.18",
+    "n1_waters_within_3p5A": "1.23 \u00b1 0.55",
+    "interactions": {
+      "N4_azetidine...B:ASP129.OD": {
+        "mean_A": 2.84,
+        "std_A": 0.33,
+        "occ_lt_3p5A_pct": 96.4
+      },
+      "N4_azetidine...B:GLY159.O": {
+        "mean_A": 5.64,
+        "std_A": 1.05,
+        "occ_lt_3p5A_pct": 7.9
+      },
+      "N2_bz_NH...B:PHE130.O": {
+        "mean_A": 2.77,
+        "std_A": 0.1,
+        "occ_lt_3p5A_pct": 99.8
+      },
+      "N3_exo_NH...B:ASP129.OD": {
+        "mean_A": 2.89,
+        "std_A": 0.2,
+        "occ_lt_3p5A_pct": 97.5
+      },
+      "N_amide...B:GLY151.O": {
+        "mean_A": 3.05,
+        "std_A": 0.2,
+        "occ_lt_3p5A_pct": 96.6
+      },
+      "N1_isoindoline...A:ASP81.O": {
+        "mean_A": 2.8,
+        "std_A": 0.12,
+        "occ_lt_3p5A_pct": 99.8
+      },
+      "N1_isoindoline...A:ASP81.OD": {
+        "mean_A": 4.73,
+        "std_A": 0.55,
+        "occ_lt_3p5A_pct": 2.6
+      },
+      "N1_isoindoline...A:GLY82.O": {
+        "mean_A": 4.61,
+        "std_A": 0.48,
+        "occ_lt_3p5A_pct": 0.2
+      }
+    }
+  }
+]

@@ -1,0 +1,41 @@
+; 10 ns unrestrained NPT pilot MD (298.15 K, 1.0 bar)
+integrator              = md
+dt                      = 0.002
+nsteps                  = 5000000       ; 10.0 ns
+
+nstxout-compressed      = 5000          ; save frame every 10 ps (1,000 frames)
+nstenergy               = 2500          ; 5 ps
+nstlog                  = 5000          ; 10 ps
+
+continuation            = yes
+constraint-algorithm    = lincs
+constraints             = h-bonds
+lincs-iter              = 1
+lincs-order             = 4
+
+cutoff-scheme           = Verlet
+nstlist                 = 20
+pbc                     = xyz
+
+coulombtype             = PME
+pme-order               = 4
+fourierspacing          = 0.12
+rcoulomb                = 1.0
+
+vdwtype                 = Cut-off
+vdw-modifier            = Potential-shift-Verlet
+rvdw                    = 1.0
+DispCorr                = EnerPres
+
+tcoupl                  = V-rescale
+tc-grps                 = Protein_LIG Water_and_ions
+tau-t                   = 0.5     0.5
+ref-t                   = 298.15  298.15
+
+pcoupl                  = C-rescale
+pcoupltype              = isotropic
+tau-p                   = 5.0
+ref-p                   = 1.0
+compressibility         = 4.5e-5
+
+gen-vel                 = no

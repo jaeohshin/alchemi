@@ -1,15 +1,17 @@
-; Energy minimization (steepest descent) for Amber99SB-ILDN + TIP3P receptor dry-run
+; Steepest-descent energy minimization (GROMACS 2025+, Amber ff14SB + TIP3P)
 integrator      = steep
 emtol           = 500.0     ; Stop when maximum force < 500.0 kJ/mol/nm
 emstep          = 0.01      ; Initial step size (nm)
 nsteps          = 5000      ; Maximum minimization steps
 
-nstlist         = 10
+nstlist         = 20
 cutoff-scheme   = Verlet
-ns_type         = grid
 coulombtype     = PME
+pme-order       = 4
+fourierspacing  = 0.12
 rcoulomb        = 1.0
+vdwtype         = Cut-off
+vdw-modifier    = Potential-shift-Verlet
 rvdw            = 1.0
 DispCorr        = EnerPres
 pbc             = xyz
-
