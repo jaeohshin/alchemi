@@ -79,6 +79,13 @@ TRIANGLE = ("A_002__A_020", "A_020__A_050", "A_002__A_050")
 # step 1's own complex leg -- same edge, same equilibration, same frames, same
 # switch length -- so re-running it under _calibration would be 240 switches,
 # 1.3 h at the measured 20 s each, to reproduce a number already on disk.
+# The largest difference in dG, in kJ/mol, we are willing to call "no
+# difference" when deciding tier C's switch length. Fixed in advance and
+# deliberately tight: the consequence of being wrong is a systematic shift on
+# 23 edges, and a systematic shared by several edges of a cycle cancels inside
+# the closure, so closure will not catch it. 1 kJ/mol is 0.24 kcal/mol.
+EQUIV_MARGIN_KJ = 1.0
+
 CAL_LO_PS = 50
 CAL_HI_PS = 200
 
@@ -352,15 +359,47 @@ def q_tier_switch() -> tuple[str, str]:
     e_hi = hi_res["BAR"]["err_kJ"]
     gap = abs(d_lo - d_hi)
     comb = (e_lo ** 2 + e_hi ** 2) ** 0.5
+    # Hysteresis alongside dG, because the pattern already seen on the tier-A
+    # calibration is dG flat (5.00 / 4.85 / 4.87) while hysteresis falls
+    # (37.5 -> 30.1). A test built on dG alone has little power to see the
+    # thing that actually changes with switch length.
+    h_lo = lo_res.get("hysteresis_kJ")
+    h_hi = hi_res.get("hysteresis_kJ")
+    hyst = (f"; hysteresis {h_lo:.1f} -> {h_hi:.1f} kJ/mol"
+            if h_lo is not None and h_hi is not None else "")
     note = (f"{lo} ps: {d_lo:.2f} +- {e_lo:.2f} kJ/mol; "
             f"{hi} ps: {d_hi:.2f} +- {e_hi:.2f}; difference {gap:.2f} "
-            f"({gap / comb:.1f} sigma)")
-    if gap <= max(2.0, 2 * comb):
-        return "ok", (note + f" — {hi} ps buys nothing on a tier-C edge either; "
+            f"({gap / comb:.1f} sigma){hyst}")
+
+    # An equivalence claim needs its margin fixed in advance, not read off the
+    # error it happens to have. The old test accepted "the long switch buys
+    # nothing" whenever gap <= max(2.0, 2*comb); at this edge's measured errors
+    # of ~1.76 kJ/mol per leg that margin is 4.98 kJ/mol = 1.19 kcal/mol --
+    # wider than the entire scoring scale, on a decision that would apply to
+    # 23 edges. And comb overstates the error on the DIFFERENCE, because both
+    # switch sets start from the same equilibration frames and the shared
+    # end-state error cancels, so the old form was doubly biased toward the
+    # answer that saves compute.
+    if gap > 2 * comb:
+        return "FAIL", (note + f" — the two switch lengths genuinely differ; "
+                               f"keep {hi} ps and keep paying for it")
+    if gap + 2 * comb <= EQUIV_MARGIN_KJ:
+        return "ok", (note + f" — equivalent to within {EQUIV_MARGIN_KJ} kJ/mol; "
                              f"dropping the complex leg to {lo} ps would cut "
                              f"tier C's share of the campaign by about 4x")
-    return "FAIL", (note + f" — the heavy edges genuinely need the longer "
-                           f"switch; keep {hi} ps and keep paying for it")
+    # Neither shown different nor shown equivalent. Say which, and say what it
+    # would take, rather than defaulting to the cheap answer.
+    need = int(round(hi_res["n_switches"] * (comb / (EQUIV_MARGIN_KJ / 2)) ** 2))         if hi_res.get("n_switches") else None
+    return "pending", (
+        note + f" — consistent with no difference, but NOT shown equivalent: "
+        f"the upper bound on the difference is {gap + 2 * comb:.2f} kJ/mol "
+        f"against a {EQUIV_MARGIN_KJ} kJ/mol margin. One edge at this error "
+        f"cannot settle it"
+        + (f" -- that would need about {need} transitions per direction, "
+           f"against {hi_res['n_switches']} run here. The affordable route is "
+           f"Baumann's comparison at FIXED total cost (more short switches "
+           f"against fewer long ones), not more sampling at both lengths."
+           if need else "."))
 
 
 QUESTIONS = [

@@ -322,8 +322,34 @@ work and none has been checked against data that should pass it:
   test that asks what dG does can see it. Note it fires at 2.5σ — marginal,
   not comfortable.
 - 09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`
-- 09l switch-length equivalence, `gap <= max(2.0, 2×combined)`, where the two
-  measurements share their equilibration and are therefore not independent
+- ~~09l switch-length equivalence `gap <= max(2.0, 2×combined)`~~ —
+  **audited and replaced 2026-12-23.** At this edge's measured errors
+  (~1.76 kJ/mol per leg) that margin is **4.98 kJ/mol = 1.19 kcal/mol**,
+  wider than the entire scoring scale, on a decision that would apply to 23
+  edges. And `combined` overstates the error on the *difference*, because
+  both switch sets start from the same equilibration frames and the shared
+  end-state error cancels — so the old form was biased twice over toward the
+  answer that saves compute. Tested against planted numbers:
+
+  | scenario | old verdict | new verdict |
+  |---|---|---|
+  | truly equivalent, small errors | ok | ok |
+  | truly equivalent, our errors | ok | **not shown** |
+  | a real 3 kJ/mol difference, our errors | **ok** | not shown |
+  | a 5 kJ/mol difference | FAIL | FAIL |
+
+  The third row is the fault: a genuine 0.72 kcal/mol difference would have
+  been declared equivalent, and tier C cut fourfold on it. The margin is now
+  fixed in advance at 1 kJ/mol and the test has three outcomes — different,
+  equivalent, or **not shown**, which is what one edge at this error actually
+  returns.
+
+  What that costs us honestly: showing equivalence at a 1 kJ/mol margin from
+  dG alone would need about **2970 transitions per direction** against the 120
+  run here. Q1 as designed cannot settle its own question. The affordable
+  route is Baumann's comparison at **fixed total cost** — more short switches
+  against fewer long ones — which is a different experiment, not more of this
+  one. That decision is the user's: it governs 511 of the remaining 916 GPU-h.
 
 ---
 
