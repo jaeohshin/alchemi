@@ -191,10 +191,10 @@ def salt_info(work: Path) -> dict:
     return {"counts": counts, "approx_conc_M": conc}
 
 
-def check_edge(edge: str, ff: str) -> dict:
-    res: dict = {"edge": edge, "ff": ff, "legs": {}}
+def check_edge(edge: str, ff: str, replicate: int = 1) -> dict:
+    res: dict = {"edge": edge, "ff": ff, "replicate": replicate, "legs": {}}
     for leg in ("complex", "water"):
-        work = RUN_ROOT / edge / ff / leg
+        work = RUN_ROOT / edge / ff / f"r{replicate}" / leg
         if not work.exists():
             res["legs"][leg] = {"error": "not set up"}
             continue
@@ -209,6 +209,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge")
     ap.add_argument("--ff", default="gaff2")
+    ap.add_argument("--replicate", type=int, default=1,
+                    help="which replicate's box to measure (default 1). The box "
+                         "is built identically in every replicate, so checking "
+                         "one is enough.")
     ap.add_argument("--all-charge-bridges", action="store_true")
     args = ap.parse_args()
 
@@ -228,7 +232,7 @@ def main() -> None:
     all_res = []
     worst_fail = False
     for edge in edges:
-        res = check_edge(edge, args.ff)
+        res = check_edge(edge, args.ff, args.replicate)
         all_res.append(res)
         print(f"{edge} [{args.ff}]")
         for leg, d in res["legs"].items():

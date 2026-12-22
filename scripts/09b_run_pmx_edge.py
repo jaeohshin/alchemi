@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import csv
+import hashlib
 import json
 import os
 import queue
@@ -79,11 +80,21 @@ def mps_running() -> bool:
     return res.returncode == 0
 
 
+# v-rescale coupling time. Gapsys et al. 2020 use 0.1 ps, and that is what the
+# mdp templates in configs/ carry. It is repeated here because fix_tc has to
+# rewrite the tau-t line anyway -- the complex leg couples two groups and so
+# needs two values -- and a rewrite that invented its own number would silently
+# override the templates. It did exactly that until 2026-12-22: the templates
+# said 0.1 and every run came out at 0.5.
+TAU_T = "0.1"
+
+
 def tc_groups(leg: str) -> tuple[str, str, str]:
     """(tc-grps, tau-t, ref-t) — the water leg has no protein group to couple separately."""
     if leg == "complex":
-        return "Protein_LIG Water_and_ions", "0.5     0.5", "298.15  298.15"
-    return "System", "0.5", "298.15"
+        return ("Protein_LIG Water_and_ions", f"{TAU_T}     {TAU_T}",
+                "298.15  298.15")
+    return "System", TAU_T, "298.15"
 
 
 def fix_tc(mdp: Path, leg: str) -> None:
@@ -92,6 +103,36 @@ def fix_tc(mdp: Path, leg: str) -> None:
     text = re.sub(r"^tau-t\s*=.*$", f"tau-t                   = {tau}", text, flags=re.M)
     text = re.sub(r"^ref-t\s*=.*$", f"ref-t                   = {ref}", text, flags=re.M)
     mdp.write_text(text)
+    assert_protocol(mdp)
+
+
+# The settings this project has committed to following, from Gapsys et al. 2020
+# (see notes/06_protocol_and_principles.md). Checked on the mdp file that
+# grompp is actually about to read, not on the template, because the template
+# is only the start of the story: substitutions and fix_tc both rewrite lines,
+# and a rewrite that disagrees with the protocol used to pass unnoticed.
+PROTOCOL = {
+    "rcoulomb": "1.1",
+    "rvdw": "1.1",
+    "rvdw-switch": "1.0",
+    "vdw-modifier": "Potential-switch",
+    "tau-p": "5.0",
+    "ref-t": "298.15",
+}
+
+
+def assert_protocol(mdp: Path) -> None:
+    text = mdp.read_text()
+    bad = []
+    for key, want in {**PROTOCOL, "tau-t": TAU_T}.items():
+        m = re.search(rf"^{re.escape(key)}\s*=\s*(.+?)\s*$", text, flags=re.M)
+        if m is None:
+            bad.append(f"{key} is missing")
+        elif m.group(1).split()[0] != want:
+            bad.append(f"{key} = {m.group(1)!r}, protocol says {want}")
+    if bad:
+        raise SystemExit(f"{mdp} departs from the reference protocol:\n  "
+                         + "\n  ".join(bad))
 
 
 def gpu_mdrun(deffnm: str, work: Path, ntomp: int, pinoffset: int = 0,
@@ -108,8 +149,27 @@ def gpu_mdrun(deffnm: str, work: Path, ntomp: int, pinoffset: int = 0,
     run(cmd, cwd=work)
 
 
+def replicate_seed(edge_id: str, ff: str, leg: str, state: int, replicate: int,
+                   kind: str) -> int:
+    """A reproducible seed that is distinct for every (edge, ff, leg, state,
+    replicate, kind).
+
+    Replicates have to be INDEPENDENT, not repeats: all three sources this
+    project follows treat replicate spread as the primary convergence
+    diagnostic, and two runs started from identical coordinates with identical
+    velocities would just agree with each other and say nothing. Each replicate
+    therefore draws its own Maxwell-Boltzmann velocities. Deriving the seed from
+    a hash rather than a random draw keeps the run reproducible -- Principle 4,
+    record the reason -- and the seed is written into eq<N>.params.json.
+    """
+    key = f"{edge_id}|{ff}|{leg}|{state}|{replicate}|{kind}".encode()
+    # GROMACS seeds are signed 32-bit; keep it positive and non-zero
+    return int.from_bytes(hashlib.sha256(key).digest()[:4], "big") % (2 ** 31 - 2) + 1
+
+
 def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
-                ntomp: int, pinoffset: int = 0) -> Path:
+                ntomp: int, pinoffset: int = 0,
+                seeds: tuple[int, int] | None = None) -> Path:
     """Run equilibrium MD at one end state; return the trajectory with velocities."""
     tag = f"eq{state}"
     nsteps = int(eq_ns * 1000 / DT_PS)
@@ -119,8 +179,10 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
     # resumed into a run asking for the same thing: continuing a 6 ns checkpoint
     # under a 12 ns plan would silently deliver 6 ns of sampling with 12 ns of
     # frame spacing.
+    gen_seed, ld_seed = seeds if seeds else (-1, -1)
     want = {"eq_ns": eq_ns, "nsteps": nsteps, "nstframe": nstframe,
-            "n_frames": n_frames, "state": state}
+            "n_frames": n_frames, "state": state,
+            "gen_seed": gen_seed, "ld_seed": ld_seed}
     pfile = work / f"{tag}.params.json"
     try:
         have = json.loads(pfile.read_text()) if pfile.exists() else None
@@ -156,7 +218,12 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
         mdp = work / f"{tag}.mdp"
         write_mdp(CFG_DIR / "pmx_eq.mdp", mdp,
                   {"NSTEPS": str(nsteps), "INITLAMBDA": str(state),
-                   "NSTFRAME": str(nstframe)})
+                   "NSTFRAME": str(nstframe),
+                   # Fresh Maxwell-Boltzmann velocities per replicate; with
+                   # generated velocities the start configuration must be
+                   # constrained, hence continuation = no.
+                   "GENVEL": "yes", "CONTINUATION": "no",
+                   "GENSEED": str(gen_seed), "LDSEED": str(ld_seed)})
         fix_tc(mdp, leg)
         run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
              "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr",
@@ -361,8 +428,8 @@ def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
 
 
 def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
-            eq_ntomp: int) -> dict:
-    work = RUN_ROOT / edge_id / ff / leg
+            eq_ntomp: int, replicate: int = 1) -> dict:
+    work = RUN_ROOT / edge_id / ff / f"r{replicate}" / leg
     if not (work / "em.gro").exists():
         raise SystemExit(f"{work} not set up — run 09a_setup_pmx_edge.py first")
     n_frames = int(plan["n_switches"])
@@ -384,7 +451,9 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     # the two end states are independent runs -> equilibrate them side by side
     with cf.ThreadPoolExecutor(max_workers=2) as pool:
         futs = [pool.submit(equilibrate, work, leg, state, eq_ns, n_frames,
-                            eq_ntomp, state * eq_ntomp)
+                            eq_ntomp, state * eq_ntomp,
+                            (replicate_seed(edge_id, ff, leg, state, replicate, "gen"),
+                             replicate_seed(edge_id, ff, leg, state, replicate, "ld")))
                 for state in (0, 1)]
         for fut in futs:
             fut.result()
@@ -397,6 +466,7 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     res = analyse(work, fwd, rev)
     res["wall_hours"] = round((time.time() - t0) / 3600, 3)
     res["n_switches"] = n_frames
+    res["replicate"] = replicate
     res["switch_ps"] = switch_ps
     print(f"    leg {leg} done in {res['wall_hours']:.2f} h: "
           f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol",
@@ -487,6 +557,10 @@ def main() -> None:
                          "there. Costs throughput roughly in proportion, since "
                          "the alchemical non-bonded kernel runs on the CPU and "
                          "is about half of a switch's wall time.")
+    ap.add_argument("--replicate", type=int, default=1, metavar="N",
+                    help="which independent replicate to run (default 1). Results "
+                         "go to <edge>/<ff>/r<N>/ and the end states get their own "
+                         "generated velocities, so replicates are independent.")
     ap.add_argument("--allow-no-mps", action="store_true",
                     help="proceed even if the CUDA MPS daemon is not running")
     # smoke-test overrides: run the identical code path at a scale that finishes in
@@ -541,11 +615,12 @@ def main() -> None:
 
     t0 = time.time()
     results = {leg: run_leg(args.edge, args.ff, leg, p, args.ntomp, args.par,
-                            args.eq_ntomp)
+                            args.eq_ntomp, args.replicate)
                for leg in ("complex", "water")}
 
     summary = {
-        "edge_id": args.edge, "ff": args.ff, "tier": p["tier"],
+        "edge_id": args.edge, "ff": args.ff, "replicate": args.replicate,
+        "tier": p["tier"],
         "is_charge_bridge": int(p["is_charge_bridge"]),
         "n_switches": int(p["n_switches"]), "switch_ps": int(p["switch_ps"]),
         "equil_ns": float(p["equil_ns"]),
@@ -568,10 +643,11 @@ def main() -> None:
 
     summary["qc"] = assess(summary, results)
 
-    out = RUN_ROOT / args.edge / args.ff / "edge_summary.json"
+    out = RUN_ROOT / args.edge / args.ff / f"r{args.replicate}" / "edge_summary.json"
     out.write_text(json.dumps(summary, indent=2))
     print(f"\n{'=' * 64}")
-    print(f"edge {args.edge} [{args.ff}] — {summary['total_wall_hours']:.2f} h total")
+    print(f"edge {args.edge} [{args.ff}] r{args.replicate} — "
+          f"{summary['total_wall_hours']:.2f} h total")
     if "ddG_BAR_kcal" in summary:
         print(f"  ddG (BAR)  = {summary['ddG_BAR_kcal']:+.3f} "
               f"+- {summary['ddG_BAR_err_kcal']:.3f} kcal/mol")

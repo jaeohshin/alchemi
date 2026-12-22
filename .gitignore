@@ -60,3 +60,4 @@ outputs/pmx_runs/**
 !outputs/pmx_runs/**/edge_summary.json
 !outputs/pmx_runs/**/results.txt
 !outputs/pmx_runs/**/calibration.json
+!outputs/pmx_runs/**/edge_replicates.json

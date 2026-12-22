@@ -270,12 +270,13 @@ def write_co_ion_restraint(work: Path) -> None:
 
 
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
-              box_d: float | None = None, coion_restraint: bool = False) -> Path:
+              box_d: float | None = None, coion_restraint: bool = False,
+              replicate: int = 1) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
     is_bridge = int(edge["is_charge_bridge"])
     hybrid_dir = NET_DIR / "hybrids" / edge_id / ff
-    work = RUN_ROOT / edge_id / ff / leg
+    work = RUN_ROOT / edge_id / ff / f"r{replicate}" / leg
 
     if work.exists():
         if not force:
@@ -402,6 +403,10 @@ def main() -> None:
                          "-6 and +5 nearly cancel) and 0.15 M salt screens the "
                          "rest. Worth enabling for a strongly net-charged "
                          "receptor or at low ionic strength.")
+    ap.add_argument("--replicate", type=int, default=1, metavar="N",
+                    help="which independent replicate to build (default 1). Each "
+                         "gets its own directory and its own starting velocities, "
+                         "so replicates are independent rather than repeats.")
     ap.add_argument("--box-d", type=float, default=None,
                     help="solvent buffer in nm passed to editconf -d; default "
                          "1.0 complex / 1.2 water, widened to 1.3 / 1.4 for "
@@ -418,7 +423,7 @@ def main() -> None:
           f"charge_bridge={edge['is_charge_bridge']}")
     for leg in legs:
         setup_leg(edge, args.ff, leg, args.force, args.box_d,
-                  args.coion_restraint)
+                  args.coion_restraint, replicate=args.replicate)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import importlib.util
 import json
 import re
 from datetime import date
@@ -29,6 +30,23 @@ START = "<!-- STATUS:START -->"
 END = "<!-- STATUS:END -->"
 
 FFS = ("gaff2", "openff230")
+
+# Three independent replicates per edge and force field, following Gapsys
+# et al. 2020. Progress is counted in replicates, not edges: two of three
+# finished is real progress, and reporting it as "0 edges done" would hide it.
+N_REPLICATES = 3
+
+# GPUs the campaign can draw on: one RTX 4090 in the desktop and two on the ada
+# login node. Used only to turn GPU-hours into wall-clock days, so that the
+# remaining-time figure means what a reader assumes it means.
+N_GPUS = 3
+
+# One implementation of the replicate statistics, borrowed from 09j rather
+# than copied, so the README and the json files can never disagree.
+_spec = importlib.util.spec_from_file_location(
+    "_agg", Path(__file__).resolve().parent / "09j_aggregate_replicates.py")
+_agg = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_agg)
 
 # Pipeline stage -> the artifact that proves it is finished. A stage with no
 # evidence file is upcoming; the production stage is scored by edge count.
@@ -45,7 +63,7 @@ STAGES = [
      "outputs/network/production_plan.csv"),
     ("hyb", "216 pmx hybrids<br/>cross-FF verified",
      "outputs/network/hybrid_qc.csv"),
-    ("prod", "RBFE production<br/>216 edge-legs", None),       # scored by count
+    ("prod", "RBFE production<br/>216 edges x 3 replicates", None),  # by count
     ("mle", "cinnabar MLE<br/>node dG +- sigma",
      "outputs/analysis/node_dG.csv"),
     ("cons", "Racemates<br/>+ two-FF consensus",
@@ -86,7 +104,7 @@ def newest_mtime(d: Path, skip: Path) -> float:
     return newest
 
 
-def edge_state(edge_id: str, ff: str) -> tuple[str, dict | None]:
+def edge_state(edge_id: str, ff: str, replicate: int) -> tuple[str, dict | None]:
     """done (summary written) / running (set up, or being rerun) / pending.
 
     A summary alone does not mean done: an edge that is being rerun -- a wider
@@ -94,7 +112,7 @@ def edge_state(edge_id: str, ff: str) -> tuple[str, dict | None]:
     until the new one lands. Files newer than the summary mean a run is in
     flight, and the stale numbers must not be reported as current.
     """
-    d = RUN_ROOT / edge_id / ff
+    d = RUN_ROOT / edge_id / ff / f"r{replicate}"
     summary = d / "edge_summary.json"
     if summary.exists():
         if newest_mtime(d, summary) > summary.stat().st_mtime + 60:
@@ -117,21 +135,24 @@ def collect(plan: list[dict]) -> dict:
         out["by_tier"].setdefault(
             tier, {"done": 0, "total": 0, "hours": 0.0, "timed": 0})
         for ff in FFS:
-            state, summary = edge_state(eid, ff)
-            out["by_tier"][tier]["total"] += 1
-            out["by_ff"][ff][state] += 1
-            if state == "done" and summary:
-                h = float(summary.get("total_wall_hours") or 0.0)
-                out["by_ff"][ff]["hours"] += h
-                out["by_tier"][tier]["done"] += 1
-                # Only runs that used the MPS parallel switching pipeline may
-                # inform the remaining-time estimate. The tier-A pilot ran the
-                # switches serially at 3x the cost, and projecting 108 edges
-                # from it would overstate the campaign by weeks.
-                if int(summary.get("par") or 1) > 1:
-                    out["by_tier"][tier]["hours"] += h
-                    out["by_tier"][tier]["timed"] += 1
-                out["edges"][f"{eid}:{ff}"] = summary
+            for rep in range(1, N_REPLICATES + 1):
+                state, summary = edge_state(eid, ff, rep)
+                out["by_tier"][tier]["total"] += 1
+                out["by_ff"][ff][state] += 1
+                if state == "done" and summary:
+                    h = float(summary.get("total_wall_hours") or 0.0)
+                    out["by_ff"][ff]["hours"] += h
+                    out["by_tier"][tier]["done"] += 1
+                    # Only runs that used the MPS parallel switching pipeline
+                    # may inform the remaining-time estimate. The tier-A pilot
+                    # ran the switches serially at 3x the cost, and projecting
+                    # 108 edges from it would overstate the campaign by weeks.
+                    if int(summary.get("par") or 1) > 1:
+                        out["by_tier"][tier]["hours"] += h
+                        out["by_tier"][tier]["timed"] += 1
+            agg = _agg.aggregate(eid, ff)
+            if agg:
+                out["edges"][f"{eid}:{ff}"] = agg
     return out
 
 
@@ -171,7 +192,7 @@ def mermaid(stats: dict, n_edge_legs: int) -> str:
 
 
 def render(plan: list[dict], stats: dict) -> str:
-    n_legs = len(plan) * len(FFS)
+    n_legs = len(plan) * len(FFS) * N_REPLICATES
     done_total = sum(stats["by_ff"][ff]["done"] for ff in FFS)
     hours_total = sum(stats["by_ff"][ff]["hours"] for ff in FFS)
 
@@ -183,59 +204,68 @@ def render(plan: list[dict], stats: dict) -> str:
     # ---- production progress -------------------------------------------------
     remaining_h = 0.0
     L += ["### RBFE production", "",
-          "| force field | done | running | pending | wall-clock used |",
+          f"Each edge is run {N_REPLICATES} times from independently generated "
+          "velocities. The spread between those replicates, not the bootstrap "
+          "error of any one of them, is the uncertainty reported below.", "",
+          "| force field | runs done | running | pending | wall-clock used |",
           "|---|---|---|---|---|"]
     for ff in FFS:
         s = stats["by_ff"][ff]
         L.append(f"| `{ff}` | {s['done']} | {s['running']} | {s['pending']} "
                  f"| {s['hours']:.1f} h |")
-    L += ["", f"**{done_total} / {n_legs} edge-legs complete** "
+    L += ["", f"**{done_total} / {n_legs} runs complete** "
               f"{bar(done_total, n_legs)} "
               f"({100 * done_total / n_legs:.1f}%), {hours_total:.1f} GPU-h spent",
           ""]
 
     if plan:
-        L += ["| tier | edges | edge-legs done | measured h/edge | remaining |",
+        L += ["| tier | edges | runs done | measured h/run | remaining |",
               "|---|---|---|---|---|"]
         for tier in sorted(stats["by_tier"]):
             t = stats["by_tier"][tier]
             mean, provenance = tier_mean_h(stats, tier)
             left = (t["total"] - t["done"]) * mean
             remaining_h += left
-            L.append(f"| {tier} | {t['total'] // len(FFS)} | {t['done']}/{t['total']} "
+            L.append(f"| {tier} | {t['total'] // (len(FFS) * N_REPLICATES)} "
+                     f"| {t['done']}/{t['total']} "
                      f"| {mean:.2f} h ({provenance}) | {left:.0f} h |")
         L += ["", f"Remaining at the current rate: **~{remaining_h:.0f} GPU-h "
-                  f"(~{remaining_h / 24:.1f} days)** of unattended running.", ""]
+                  f"(~{remaining_h / 24:.1f} GPU-days)**, which is "
+                  f"~{remaining_h / 24 / N_GPUS:.1f} days of wall clock across "
+                  f"the {N_GPUS} RTX 4090s.", ""]
 
     # ---- finished edges ------------------------------------------------------
     if stats["edges"]:
-        L += ["<details>", "<summary><b>Completed edges "
+        L += ["<details>", "<summary><b>Edges with results "
               f"({len(stats['edges'])})</b> — BAR is the primary estimator; "
               "CGI is dropped wherever the KS test rejects Gaussian work "
-              "distributions</summary>", "",
-              "| edge | FF | tier | ddG BAR (kcal/mol) | BAR Conv | "
-              "work width ratio | wall | QC |", "|---|---|---|---|---|---|---|---|"]
+              "distributions. ± is the replicate SD, which is only an "
+              "uncertainty once all three have landed.</summary>", "",
+              "| edge | FF | tier | reps | ddG BAR (kcal/mol) | worst BAR Conv "
+              "| complex width ratio | wall | QC |",
+              "|---|---|---|---|---|---|---|---|---|"]
         for key in sorted(stats["edges"]):
             s = stats["edges"][key]
             eid, ff = key.rsplit(":", 1)
-            legs = s.get("legs", {})
-            cx = legs.get("complex", {})
-            ddg = s.get("ddG_BAR_kcal")
-            err = s.get("ddG_BAR_err_kcal")
-            cell = f"{ddg:+.3f} ± {err:.3f}" if ddg is not None else "—"
-            conv = cx.get("BAR_convergence")
-            ratio = cx.get("work_std_ratio")
-            qc = s.get("qc") or {}
-            flags = qc.get("flags") or []
-            if not qc:
-                mark = "pre-QC"
-            elif flags:
-                mark = f"{len(flags)} flag(s)"
+            n = s.get("n_replicates", 0)
+            ddg, sd = s.get("ddG_mean_kcal"), s.get("ddG_sd_kcal")
+            if ddg is None:
+                cell = "—"
+            elif sd is None:
+                cell = f"{ddg:+.3f} (1 rep)"
             else:
-                mark = "clean"
-            conv_cell = f"{conv:+.2f}" if conv is not None else "—"
-            ratio_cell = f"{ratio:.2f}" if ratio is not None else "—"
-            L.append(f"| `{eid}` | `{ff}` | {s.get('tier', '?')} | {cell} "
+                cell = f"{ddg:+.3f} ± {sd:.3f}"
+            worst = s.get("BAR_convergence_worst") or {}
+            wv = worst.get("value")
+            conv_cell = (f"{wv:+.2f} ({worst.get('leg', '?')})"
+                         if wv is not None else "—")
+            rng = s.get("complex_work_std_ratio_range")
+            ratio_cell = (f"{rng[0]:.2f}" if rng and rng[0] == rng[1]
+                          else f"{rng[0]:.2f}–{rng[1]:.2f}" if rng else "—")
+            flags = s.get("flags") or []
+            mark = f"{len(flags)} flag(s)" if flags else "clean"
+            L.append(f"| `{eid}` | `{ff}` | {s.get('tier', '?')} "
+                     f"| {n}/{N_REPLICATES} | {cell} "
                      f"| {conv_cell} | {ratio_cell} "
                      f"| {s.get('total_wall_hours', 0):.2f} h | {mark} |")
         L += ["", "</details>", ""]

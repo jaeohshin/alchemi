@@ -14,7 +14,7 @@ nstvout                 = NSTFRAME
 nstenergy               = 5000
 nstlog                  = 5000
 
-continuation            = yes
+continuation            = CONTINUATION
 constraint-algorithm    = lincs
 constraints             = h-bonds
 lincs-iter              = 1
@@ -47,7 +47,10 @@ ref-p                   = 1.0
 compressibility         = 4.5e-5
 refcoord-scaling        = com
 
-gen-vel                 = no
+gen-vel                 = GENVEL
+gen-temp                = 298.15
+gen-seed                = GENSEED
+ld-seed                 = LDSEED
 
 ; ---- alchemical ----
 free-energy             = yes
