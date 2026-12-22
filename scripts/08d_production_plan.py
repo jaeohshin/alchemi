@@ -34,14 +34,35 @@ TIERS = {
     "C_heavy": (120, 200, 12, 6.50),
 }
 
-# The complex leg dissipates more than the water leg and needs slower switching.
-# Measured on the tier-A pilot (A_023__A_050, 80 x 50 ps): the complex forward work
-# distribution was 2.19x wider than the reverse (12.31 vs 5.63 kJ/mol) with
-# BAR Conv = 0.22, while the water leg was symmetric (1.14) with Conv = 0.02.
-# Switch length for the complex leg is therefore this multiple of the tier value;
-# the water leg keeps the tier value. Calibrated by
-# scripts/09c_calibrate_switch_length.py.
-COMPLEX_SWITCH_MULT = 2
+# Switch length for the complex leg as a multiple of the tier value.
+#
+# This was provisionally set to 2, on the hypothesis that the complex leg's
+# forward/reverse work asymmetry (2.19x wider forward distribution at tier A) was
+# dissipation driven and would narrow with slower switching. The calibration
+# (scripts/09c_calibrate_switch_length.py, A_023__A_050 complex leg, same
+# equilibration and frames throughout) refutes that:
+#
+#   switch ps   fwd std  rev std   ratio   hysteresis   Conv           BAR dG
+#   50            12.31     5.63    2.19       37.5     0.22 +- 0.20     5.00
+#   100           11.04     5.23    2.11       33.4     0.33 +- 0.11     4.85
+#   200           10.95     4.65    2.35       30.1     0.26 +- 0.13     4.87
+#
+# Quadrupling the switch length does not move the ratio (2.19 -> 2.11 -> 2.35, a
+# flat line within the ~11% uncertainty of a width ratio from 80 switches) and
+# does not improve Conv (all three consistent with ~0.27). Dissipation does fall
+# as expected -- hysteresis 37.5 -> 30.1 kJ/mol -- but that is not what the
+# asymmetry was made of.
+#
+# The asymmetry is a property of the end-state ensembles, not of switching speed:
+# the same edge is symmetric in water (ratio 1.14) and asymmetric only in the
+# protein, because growing a group into a constrained pocket samples a wider work
+# distribution than removing one. BAR does not assume equal widths, only overlap.
+#
+# The positive result is that BAR dG is stable at 5.00 / 4.85 / 4.87 kJ/mol across
+# a fourfold range of switch length -- an independence check that says tier-A
+# sampling was already adequate for the estimate. So the complex leg gets the tier
+# length, and the speedup is not spent here.
+COMPLEX_SWITCH_MULT = 1
 
 
 def classify(edge: dict, qc: dict) -> tuple[str, str]:
