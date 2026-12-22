@@ -21,9 +21,11 @@ Usage
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import csv
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -57,6 +59,14 @@ def write_mdp(template: Path, out: Path, subs: dict[str, str]) -> None:
     out.write_text(text)
 
 
+def mps_running() -> bool:
+    """True if a CUDA MPS control daemon owned by this user is up."""
+    res = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f",
+                          "nvidia-cuda-mps-control"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return res.returncode == 0
+
+
 def tc_groups(leg: str) -> tuple[str, str, str]:
     """(tc-grps, tau-t, ref-t) — the water leg has no protein group to couple separately."""
     if leg == "complex":
@@ -72,18 +82,29 @@ def fix_tc(mdp: Path, leg: str) -> None:
     mdp.write_text(text)
 
 
-def gpu_mdrun(deffnm: str, work: Path, ntomp: int) -> None:
+def gpu_mdrun(deffnm: str, work: Path, ntomp: int, pinoffset: int = 0) -> None:
     run([str(GMX), "mdrun", "-deffnm", deffnm, "-ntmpi", "1", "-ntomp", str(ntomp),
-         "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu", "-pin", "on"], cwd=work)
+         "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu",
+         "-pin", "on", "-pinoffset", str(pinoffset), "-pinstride", "1"], cwd=work)
 
 
 def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
-                ntomp: int) -> Path:
+                ntomp: int, pinoffset: int = 0) -> Path:
     """Run equilibrium MD at one end state; return the trajectory with velocities."""
     tag = f"eq{state}"
-    if (work / f"{tag}.trr").exists():
-        print(f"      {tag}: already present, reusing")
+    # Reuse only a *completed* run. mdrun writes the final confout (<tag>.gro) only
+    # when it finishes, so a .trr without it is a truncated leftover from an
+    # interrupted run and must be redone -- silently reusing it would quietly
+    # shorten the sampling.
+    if (work / f"{tag}.trr").exists() and (work / f"{tag}.gro").exists():
+        print(f"      {tag}: already complete, reusing", flush=True)
         return work / f"{tag}.trr"
+    if (work / f"{tag}.trr").exists():
+        print(f"      {tag}: incomplete trajectory from an interrupted run "
+              f"(no {tag}.gro) — rerunning", flush=True)
+        for junk in (f"{tag}.trr", f"{tag}.cpt", f"{tag}_prev.cpt", f"{tag}.edr",
+                     f"{tag}.log"):
+            (work / junk).unlink(missing_ok=True)
     nsteps = int(eq_ns * 1000 / DT_PS)
     # discard the first 20% as further equilibration, then take n_frames evenly
     nstframe = max(1, int(nsteps * 0.8) // n_frames)
@@ -94,8 +115,8 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
     run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
          "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr", "-maxwarn", "4"], cwd=work)
     t0 = time.time()
-    gpu_mdrun(tag, work, ntomp)
-    print(f"      {tag}: {eq_ns} ns in {(time.time() - t0) / 60:.1f} min")
+    gpu_mdrun(tag, work, ntomp, pinoffset)
+    print(f"      {tag}: {eq_ns} ns in {(time.time() - t0) / 60:.1f} min", flush=True)
     return work / f"{tag}.trr"
 
 
@@ -112,9 +133,31 @@ def extract_frames(work: Path, state: int, n_frames: int) -> list[Path]:
     return frames[-n_frames:]
 
 
+def _one_switch(sdir: Path, leg: str, i: int, frame: Path, ntomp: int,
+                slot: int) -> Path:
+    """grompp + mdrun a single switch, pinned to its own core block."""
+    out = sdir / f"dhdl{i}.xvg"
+    run([str(GMX), "grompp", "-f", "switch.mdp", "-c", str(frame.resolve()),
+         "-r", str(frame.resolve()), "-p", "../topol.top", "-n", "../index.ndx",
+         "-o", f"s{i}.tpr", "-maxwarn", "4"], cwd=sdir)
+    run([str(GMX), "mdrun", "-s", f"s{i}.tpr", "-deffnm", f"s{i}",
+         "-dhdl", f"dhdl{i}.xvg", "-ntmpi", "1", "-ntomp", str(ntomp),
+         "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu",
+         "-pin", "on", "-pinoffset", str(slot * ntomp), "-pinstride", "1"], cwd=sdir)
+    for junk in (f"s{i}.tpr", f"s{i}.log", f"s{i}.edr", f"s{i}.trr", f"s{i}.gro",
+                 f"s{i}.cpt", f"s{i}_prev.cpt", f"s{i}.xtc"):
+        (sdir / junk).unlink(missing_ok=True)
+    return out
+
+
 def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
-                switch_ps: int, ntomp: int) -> list[Path]:
-    """Drive lambda across the full range from each starting frame."""
+                switch_ps: int, ntomp: int, par: int) -> list[Path]:
+    """Drive lambda across the full range from each starting frame.
+
+    The switches are independent, so they run `par` at a time. This is only worth
+    doing with CUDA MPS active (scripts/00d_mps.sh start) — without it the GPU
+    time-slices the contexts and concurrency gains almost nothing.
+    """
     nsteps = int(switch_ps / DT_PS)
     init_lambda, delta = ("0", f"{1.0 / nsteps:.10f}") if direction == "AB" \
         else ("1", f"{-1.0 / nsteps:.10f}")
@@ -125,28 +168,43 @@ def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
               {"NSTEPS": str(nsteps), "INITLAMBDA": init_lambda, "DELTALAMBDA": delta})
     fix_tc(mdp, leg)
 
-    dhdls: list[Path] = []
+    todo = [(i, f) for i, f in enumerate(frames) if not (sdir / f"dhdl{i}.xvg").exists()]
+    done = len(frames) - len(todo)
+    if done:
+        print(f"      switch {direction}: reusing {done} existing dH/dl files",
+              flush=True)
+
     t0 = time.time()
-    for i, frame in enumerate(frames):
-        out = sdir / f"dhdl{i}.xvg"
-        if out.exists():
-            dhdls.append(out)
-            continue
-        run([str(GMX), "grompp", "-f", "switch.mdp", "-c", str(frame.resolve()),
-             "-r", str(frame.resolve()), "-p", "../topol.top", "-n", "../index.ndx",
-             "-o", f"s{i}.tpr", "-maxwarn", "4"], cwd=sdir)
-        run([str(GMX), "mdrun", "-s", f"s{i}.tpr", "-deffnm", f"s{i}",
-             "-dhdl", f"dhdl{i}.xvg", "-ntmpi", "1", "-ntomp", str(ntomp),
-             "-nb", "gpu", "-pme", "gpu", "-bonded", "gpu", "-pin", "on"], cwd=sdir)
-        for junk in (f"s{i}.tpr", f"s{i}.log", f"s{i}.edr", f"s{i}.trr", f"s{i}.gro",
-                     f"s{i}.cpt", f"s{i}_prev.cpt", f"s{i}.xtc"):
-            (sdir / junk).unlink(missing_ok=True)
-        dhdls.append(out)
-        if (i + 1) % 20 == 0 or i + 1 == len(frames):
-            el = time.time() - t0
-            print(f"      switch {direction}: {i + 1}/{len(frames)} "
-                  f"({el / 60:.1f} min, {el / (i + 1):.1f} s/switch)")
-    return dhdls
+    if todo:
+        # a free-slot pool gives each concurrent mdrun a distinct core block
+        slots: queue.Queue[int] = queue.Queue()
+        for s in range(par):
+            slots.put(s)
+
+        def worker(item: tuple[int, Path]) -> Path:
+            i, frame = item
+            slot = slots.get()
+            try:
+                return _one_switch(sdir, leg, i, frame, ntomp, slot)
+            finally:
+                slots.put(slot)
+
+        n_done = 0
+        with cf.ThreadPoolExecutor(max_workers=par) as pool:
+            futures = {pool.submit(worker, item): item[0] for item in todo}
+            for fut in cf.as_completed(futures):
+                fut.result()          # re-raise any failure
+                n_done += 1
+                if n_done % 20 == 0 or n_done == len(todo):
+                    el = time.time() - t0
+                    print(f"      switch {direction}: {n_done}/{len(todo)} "
+                          f"({el / 60:.1f} min, {el / n_done:.2f} s/switch, "
+                          f"par={par} x {ntomp} threads)", flush=True)
+
+    missing = [i for i in range(len(frames)) if not (sdir / f"dhdl{i}.xvg").exists()]
+    if missing:
+        raise RuntimeError(f"switch {direction}: missing dH/dl for frames {missing}")
+    return [sdir / f"dhdl{i}.xvg" for i in range(len(frames))]
 
 
 def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
@@ -185,7 +243,8 @@ def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
     return res
 
 
-def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int) -> dict:
+def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
+            eq_ntomp: int) -> dict:
     work = RUN_ROOT / edge_id / ff / leg
     if not (work / "em.gro").exists():
         raise SystemExit(f"{work} not set up — run 09a_setup_pmx_edge.py first")
@@ -193,19 +252,28 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int) -> dict:
     switch_ps = int(plan["switch_ps"])
     eq_ns = float(plan["equil_ns"])
 
-    print(f"    leg: {leg}  ({n_frames} switches x {switch_ps} ps, {eq_ns} ns equilibration)")
+    print(f"    leg: {leg}  ({n_frames} switches x {switch_ps} ps, {eq_ns} ns equilibration)",
+          flush=True)
     t0 = time.time()
-    for state in (0, 1):
-        equilibrate(work, leg, state, eq_ns, n_frames, ntomp)
+    # the two end states are independent runs -> equilibrate them side by side
+    with cf.ThreadPoolExecutor(max_workers=2) as pool:
+        futs = [pool.submit(equilibrate, work, leg, state, eq_ns, n_frames,
+                            eq_ntomp, state * eq_ntomp)
+                for state in (0, 1)]
+        for fut in futs:
+            fut.result()
+    print(f"      equilibration done in {(time.time() - t0) / 60:.1f} min "
+          f"(2 end states concurrently)", flush=True)
     frames_a = extract_frames(work, 0, n_frames)
     frames_b = extract_frames(work, 1, n_frames)
-    fwd = switch_runs(work, leg, "AB", frames_a, switch_ps, ntomp)
-    rev = switch_runs(work, leg, "BA", frames_b, switch_ps, ntomp)
+    fwd = switch_runs(work, leg, "AB", frames_a, switch_ps, ntomp, par)
+    rev = switch_runs(work, leg, "BA", frames_b, switch_ps, ntomp, par)
     res = analyse(work, fwd, rev)
     res["wall_hours"] = round((time.time() - t0) / 3600, 3)
     res["n_switches"] = n_frames
     print(f"    leg {leg} done in {res['wall_hours']:.2f} h: "
-          f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol")
+          f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol",
+          flush=True)
     return res
 
 
@@ -213,7 +281,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge", required=True)
     ap.add_argument("--ff", default="gaff2", choices=("gaff2", "openff230"))
-    ap.add_argument("--ntomp", type=int, default=8)
+    ap.add_argument("--ntomp", type=int, default=2,
+                    help="OpenMP threads per switching job (default 2)")
+    ap.add_argument("--par", type=int, default=8,
+                    help="switching jobs run concurrently (default 8); "
+                         "par x ntomp should not exceed the core count")
+    ap.add_argument("--eq-ntomp", type=int, default=8,
+                    help="OpenMP threads per equilibration job; the two end states "
+                         "run concurrently, so 2 x this should fit the core count")
+    ap.add_argument("--allow-no-mps", action="store_true",
+                    help="proceed even if the CUDA MPS daemon is not running")
     # smoke-test overrides: run the identical code path at a scale that finishes in
     # minutes, so pipeline bugs surface before hours of GPU time are committed
     ap.add_argument("--switches", type=int, help="override n_switches")
@@ -231,10 +308,26 @@ def main() -> None:
             p[key] = str(val)
             print(f"  OVERRIDE {key} = {val}")
     print(f"edge {args.edge} [{args.ff}]  tier {p['tier']}  "
-          f"charge_bridge={p['is_charge_bridge']}")
+          f"charge_bridge={p['is_charge_bridge']}", flush=True)
+
+    ncores = os.cpu_count() or 1
+    if args.par * args.ntomp > ncores:
+        print(f"  WARNING: par x ntomp = {args.par * args.ntomp} exceeds "
+              f"{ncores} cores — jobs will contend", flush=True)
+    if not mps_running():
+        msg = ("CUDA MPS is not running. Concurrent switching gains almost nothing "
+               "without it (the GPU time-slices the contexts instead of overlapping "
+               "them). Start it with:  source scripts/00d_mps.sh start")
+        if args.allow_no_mps:
+            print(f"  WARNING: {msg}", flush=True)
+        else:
+            raise SystemExit(f"  {msg}\n  Or pass --allow-no-mps to proceed anyway.")
+    print(f"  switching: {args.par} concurrent jobs x {args.ntomp} threads "
+          f"({args.par * args.ntomp}/{ncores} cores), MPS active", flush=True)
 
     t0 = time.time()
-    results = {leg: run_leg(args.edge, args.ff, leg, p, args.ntomp)
+    results = {leg: run_leg(args.edge, args.ff, leg, p, args.ntomp, args.par,
+                            args.eq_ntomp)
                for leg in ("complex", "water")}
 
     summary = {
