@@ -353,6 +353,33 @@ work and none has been checked against data that should pass it:
 
 ---
 
+## A trap in pmx's own output: the KS labels are swapped
+
+`analyze_dhdl.py` prints, on failure:
+
+```
+---> KS-Test Failed. sqrt(N)*Dmax = 0.03, lambda0 = 1.44
+```
+
+and the format arguments are `% (q0, check0)`. So the number labelled
+`sqrt(N)*Dmax` is the **Gaussian quality** (the p-value), and the number
+labelled `lambda0` is the **actual sqrt(N)·Dmax statistic**. They are the
+wrong way round, and `lambda0` is in fact fixed near 1.358 at alpha = 0.05 —
+if you ever see it vary between directions, you are reading the statistic.
+
+Read correctly, the bridge's complex leg fails normality for real: p = 0.03
+with a statistic of 1.44 forward, p = 0.00 with 2.32 reverse, against a
+critical value of about 1.36. Read as printed, the first looks like a Dmax of
+0.03 and the leg looks fine.
+
+**This does not make the leg unconverged.** BAR assumes only the Crooks
+relation; non-Gaussian work invalidates CGI and JARZ_Gauss, which is a
+different statement. Gate question 2 briefly failed the leg on the KS result
+and was wrong to — the discard scan puts that same leg's dG shift at
+1.28 kJ/mol over 40 dropped transitions, which is a settled end state.
+
+---
+
 ## Conformance table
 
 Reference = Gapsys 2020 unless noted.

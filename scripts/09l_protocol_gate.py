@@ -156,42 +156,53 @@ def q_water_equil() -> tuple[str, str]:
     s = summary(BRIDGE, "gaff2")
     if s is None:
         return "pending", f"{BRIDGE} [gaff2] r1 has not finished"
-    out = []
-    worst = 0.0
+    out, unsettled, unknown = [], [], []
     for leg in ("water", "complex"):
         res = (s.get("legs") or {}).get(leg) or {}
         conv = res.get("BAR_convergence")
         if conv is None:
             return "pending", f"{leg} leg has no BAR Conv"
-        # Not |Conv| against zero. Zero is not this statistic's null: Conv is
-        # mostly a readout of dissipation and width asymmetry, and at this
-        # bridge's measured dissipation a PERFECT leg scores +0.977 +/- 0.107
-        # against a criterion of 0.50. The old test could not be passed by
-        # any amount of sampling. Compare each leg against a null drawn at
-        # its own observed widths instead -- see 09m.conv_residual.
-        if res.get("ks_ok") not in (None, 2):
-            # Non-Gaussian work: the Conv residual has no valid null here, but
-            # that is itself the answer, not a reason to wait. Say so plainly
-            # instead of hanging on "pending" forever.
+
+        # The primary evidence is whether the end state had settled, which is
+        # what this question is actually about. BAR assumes only the Crooks
+        # relation, so non-Gaussian work does NOT make a leg unconverged -- it
+        # makes CGI and JARZ unquotable, which is a different statement. An
+        # earlier version of this function failed the leg on the KS result and
+        # was wrong to: the bridge's complex leg fails KS in both directions
+        # (p = 0.03 and 0.00) while its end state is demonstrably settled.
+        diag = WORK.assess_leg(RUN_ROOT / BRIDGE / "gaff2" / "r1" / leg)
+        settled, why = WORK.leg_drifts(diag)
+        if settled is True:
+            unsettled.append(leg)
+        elif settled is None:
+            unknown.append(leg)
+        out.append(f"{leg}: {why}")
+
+        # Conv, where it can be read at all, is secondary corroboration.
+        if res.get("ks_ok") == 2:
+            r = WORK.conv_residual(res)
+            if r is not None:
+                z, note = r
+                out.append(f"{leg}: {note}")
+                if abs(z) > 3:
+                    unsettled.append(leg)
+        elif res.get("ks_ok") is not None:
             out.append(f"{leg}: work is not Gaussian ({res['ks_ok']}/2 KS Ok), "
-                       f"so Conv {conv:+.2f} cannot be judged against any null "
-                       f"-- CGI and JARZ must not be quoted for this leg")
-            worst = max(worst, 99.0)
-            continue
-        r = WORK.conv_residual(res)
-        if r is None:
-            return "pending", (f"{leg} leg has Conv {conv:+.2f} but not the "
-                               "work-distribution shape needed to judge it")
-        z, note = r
-        worst = max(worst, abs(z))
-        out.append(f"{leg}: {note}")
-    verdict = "ok" if worst <= 3 else "FAIL"
+                       f"so Conv {conv:+.2f} has no valid null and CGI/JARZ "
+                       f"must not be quoted -- BAR is unaffected, assuming "
+                       f"only the Crooks relation")
+
     note = "; ".join(out)
-    if verdict == "FAIL":
-        note += (" — the residual is beyond what this leg's own distribution "
-                 "shape explains. Which knob to turn is decided by the drift "
-                 "test (09m.leg_drifts), not assumed")
-    return verdict, note
+    if unsettled:
+        return "FAIL", (note + f" — the end state of the {', '.join(sorted(set(unsettled)))} "
+                               f"leg is not settled. Which knob to turn follows "
+                               f"from the same diagnostic, not from an assumption")
+    if unknown:
+        return "pending", (note + f" — cannot tell for the "
+                           f"{', '.join(unknown)} leg: no verdict either way, "
+                           f"and guessing a knob here is what Principle 6 "
+                           f"was written to stop")
+    return "ok", note + " — both end states settled"
 
 
 def q_openff() -> tuple[str, str]:
