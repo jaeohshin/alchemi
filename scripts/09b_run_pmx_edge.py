@@ -162,6 +162,36 @@ def _one_switch(sdir: Path, leg: str, i: int, frame: Path, ntomp: int,
     return out
 
 
+def dhdl_complete(path: Path, switch_ps: int) -> bool:
+    """True if this dH/dl file covers the whole switch.
+
+    mdrun streams dhdl as it goes, so a run killed partway -- by a SLURM time
+    limit, a preemption, or Ctrl-C -- leaves a well-formed but SHORT file.
+    Reusing one would silently integrate a partial lambda path and report it as
+    a finished switch, which is worse than losing the work: the number would
+    look fine. The last sample must sit at the end of the switch.
+    """
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - 4096))
+            tail = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return False
+    for line in reversed(tail):
+        line = line.strip()
+        if not line or line[0] in "@#":
+            continue
+        try:
+            t = float(line.split()[0])
+        except (ValueError, IndexError):
+            return False
+        # allow one step of slack, nothing more
+        return t >= switch_ps - DT_PS * 1.5
+    return False
+
+
 def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
                 switch_ps: int, ntomp: int, par: int) -> list[Path]:
     """Drive lambda across the full range from each starting frame.
@@ -180,11 +210,26 @@ def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
               {"NSTEPS": str(nsteps), "INITLAMBDA": init_lambda, "DELTALAMBDA": delta})
     fix_tc(mdp, leg)
 
-    todo = [(i, f) for i, f in enumerate(frames) if not (sdir / f"dhdl{i}.xvg").exists()]
+    todo, partial = [], 0
+    for i, f in enumerate(frames):
+        dh = sdir / f"dhdl{i}.xvg"
+        if dh.exists():
+            if dhdl_complete(dh, switch_ps):
+                continue
+            dh.unlink()
+            # leftovers from the killed mdrun, which only deletes them on success
+            for junk in (f"s{i}.tpr", f"s{i}.log", f"s{i}.edr", f"s{i}.trr",
+                         f"s{i}.gro", f"s{i}.cpt", f"s{i}_prev.cpt", f"s{i}.xtc"):
+                (sdir / junk).unlink(missing_ok=True)
+            partial += 1
+        todo.append((i, f))
     done = len(frames) - len(todo)
     if done:
-        print(f"      switch {direction}: reusing {done} existing dH/dl files",
+        print(f"      switch {direction}: reusing {done} complete dH/dl files",
               flush=True)
+    if partial:
+        print(f"      switch {direction}: discarded {partial} truncated dH/dl "
+              f"files from an interrupted run", flush=True)
 
     t0 = time.time()
     if todo:
