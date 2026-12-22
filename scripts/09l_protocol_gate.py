@@ -232,8 +232,23 @@ def q_openff() -> tuple[str, str]:
 
 
 def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
-                  ) -> tuple[float, list[str]] | None:
-    """Signed sum of ddG around a triangle, following each edge's direction."""
+                  ) -> tuple[float, float, list[str]] | None:
+    """Signed sum of ddG around a triangle, with the uncertainty on that sum.
+
+    Returns (closure, sigma, parts). The sigma was missing entirely until
+    2026-12-23, which made the gate's main quality signal uninterpretable: a
+    fixed 1.0 kcal/mol tolerance has a false-positive rate that depends
+    wholly on the per-edge error, and nothing computed it. Propagated in
+    quadrature here -- the three edges are independent runs, so that is the
+    right combination, and the signs do not matter to the error.
+
+    Note the tolerance this feeds is still the wrong KIND of threshold on its
+    own: 1 kcal/mol is the accuracy scale against experiment, while closure is
+    internal precision and has no external scale. The caller therefore reads
+    z = closure / sigma, and separately checks that sigma is small enough for
+    the test to have any power -- a cycle that closes to 0.1 +/- 3.0 has not
+    passed anything.
+    """
     triangle = triangle or TRIANGLE
     rows = {r["edge_id"]: r for r in plan_rows()}
     nodes: list[str] = []
@@ -249,7 +264,7 @@ def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
     # it contributes with the opposite sign.
     a, b, c = nodes
     loop = [(a, b), (b, c), (c, a)]
-    total, parts = 0.0, []
+    total, var, parts = 0.0, 0.0, []
     for u, v in loop:
         edge = next((e for e in triangle
                      if {rows[e]["species_A"], rows[e]["species_B"]} == {u, v}),
@@ -264,8 +279,12 @@ def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
             return None
         sign = 1 if rows[edge]["species_A"] == u else -1
         total += sign * val
-        parts.append(f"{u}->{v} {sign * val:+.3f}")
-    return total, parts
+        err = s.get("ddG_BAR_err_kcal")
+        if err is None or err != err:
+            return None
+        var += err ** 2
+        parts.append(f"{u}->{v} {sign * val:+.3f}+-{err:.3f}")
+    return total, var ** 0.5, parts
 
 
 def q_cycle() -> tuple[str, str]:
@@ -273,25 +292,41 @@ def q_cycle() -> tuple[str, str]:
     out = []
     worst = 0.0
     seen = False
+    weak: list[tuple[str, float]] = []
     for ff in ("gaff2", "openff230"):
         res = cycle_closure(ff)
         if res is None:
             out.append(f"{ff}: incomplete")
             continue
         seen = True
-        total, parts = res
-        worst = max(worst, abs(total))
-        out.append(f"{ff}: {' '.join(parts)} = {total:+.3f}")
+        total, sigma, parts = res
+        z = abs(total) / sigma if sigma else float("nan")
+        worst = max(worst, abs(z) if z == z else 0.0)
+        weak.append((ff, sigma))
+        out.append(f"{ff}: {' '.join(parts)} = {total:+.3f} +- {sigma:.3f} "
+                   f"({z:.1f} sigma)")
     if not seen:
         return "pending", "; ".join(out)
-    # Mey et al. put the scoring scale at 1 kcal/mol, and a closure error is a
-    # sum of three independent edges, so it should sit comfortably inside that
-    # if each edge is converged.
-    verdict = "ok" if worst <= 1.0 else "FAIL"
-    note = "; ".join(out) + f" | worst |closure| = {worst:.3f} kcal/mol"
+    # Not |closure| against a fixed 1 kcal/mol. That number is the accuracy
+    # scale against experiment; closure is internal precision and has no
+    # external scale, and Mey et al. say plainly that no closure tolerance has
+    # emerged in the literature. What a closure can say is whether it is
+    # further from zero than its own error allows.
+    verdict = "ok" if worst <= 2.0 else "FAIL"
+    note = "; ".join(out) + f" | worst = {worst:.1f} sigma"
+    # A closure consistent with zero proves nothing if the error is large
+    # enough to hide the bias we care about. Half the scoring scale is the
+    # smallest shift worth detecting; needing 2 sigma to flag it means sigma
+    # must be under 0.25 kcal/mol for the test to have any power at all.
+    blunt = [f"{ff} +-{s:.3f}" for ff, s in weak if s > 0.25]
+    if blunt:
+        note += (f" | WARNING: too blunt to conclude anything ({', '.join(blunt)}"
+                 " kcal/mol): at this error a 0.5 kcal/mol bias on one edge "
+                 "would not be detected, so 'ok' here means 'not measured', "
+                 "not 'closes'. More replicates, not a different threshold")
     if verdict == "FAIL":
-        note += (" — above the 1 kcal/mol scoring scale; the edges are not "
-                 "converged and no parameter should be frozen yet")
+        note += (" — further from zero than the edges' own errors allow, so "
+                 "something is unconverged and no parameter should be frozen")
     return verdict, note
 
 

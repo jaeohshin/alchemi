@@ -682,8 +682,20 @@ def main() -> None:
     for est in ("BAR", "CGI", "JARZ"):
         if est in results["complex"] and est in results["water"]:
             ddg_kj = results["complex"][est]["dG_kJ"] - results["water"][est]["dG_kJ"]
-            err_kj = (results["complex"][est]["err_kJ"] ** 2
-                      + results["water"][est]["err_kJ"] ** 2) ** 0.5
+
+            def leg_err(leg: str) -> float:
+                """The larger of pmx's two BAR errors, not just the bootstrap.
+                The analytical one is the bigger on every leg measured here,
+                and Baumann et al. read it as the phase-space-overlap flag, so
+                taking the bootstrap alone understated the edge error. Only
+                BAR has both; CGI and JARZ keep their bootstrap."""
+                e = results[leg][est]["err_kJ"]
+                if est != "BAR":
+                    return e
+                a = results[leg].get("BAR_err_analytical_kJ")
+                return max(e, a) if a is not None and e == e else (a if e != e else e)
+
+            err_kj = (leg_err("complex") ** 2 + leg_err("water") ** 2) ** 0.5
             summary[f"ddG_{est}_kJ"] = round(ddg_kj, 3)
             summary[f"ddG_{est}_kcal"] = round(ddg_kj / 4.184, 3)
             summary[f"ddG_{est}_err_kcal"] = round(err_kj / 4.184, 3)

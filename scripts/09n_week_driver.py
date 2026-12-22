@@ -288,7 +288,12 @@ def write_report(st: dict) -> None:
     # gate asks whether a cycle closes at all; the plan asks whether the
     # network does, and that needs each triangle evaluated as it lands.
     L += ["", "## Cycle closure", "",
-          "| cycle | force field | closure (kcal/mol) | edges |",
+          "A closure is read against its own error, not against a fixed",
+          "tolerance: 1 kcal/mol is the accuracy scale against experiment,",
+          "while this is internal precision. Below ~0.25 kcal/mol of error the",
+          "test cannot see a 0.5 kcal/mol bias at all, so a small closure with",
+          "a large error means *not measured*, not *closes*.", "",
+          "| cycle | force field | closure ± σ (kcal/mol) | edges |",
           "|---|---|---|---|"]
     for label, tri in (("triangle 1", TRIANGLE), ("triangle 2", TRIANGLE_2),
                        ("triangle 3", TRIANGLE_3)):
@@ -297,9 +302,10 @@ def write_report(st: dict) -> None:
             if res is None:
                 L.append(f"| {label} | `{ff}` | not yet | — |")
             else:
-                total, parts = res
-                L.append(f"| {label} | `{ff}` | **{total:+.3f}** "
-                         f"| {' '.join(parts)} |")
+                total, sigma, parts = res
+                z = abs(total) / sigma if sigma else float("nan")
+                L.append(f"| {label} | `{ff}` | **{total:+.3f} ± {sigma:.3f}** "
+                         f"({z:.1f}σ) | {' '.join(parts)} |")
 
     L += ["", "## Follow-up plan", ""]
     for step in plan_steps():

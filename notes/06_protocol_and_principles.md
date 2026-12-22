@@ -260,8 +260,21 @@ KS.
 Listed so they are not mistaken for audited. Each is a number that can stop
 work and none has been checked against data that should pass it:
 
-- cycle closure vs 1.0 kcal/mol — **no uncertainty is propagated onto the
-  closure value at all**, so its false-positive rate is unknown
+- ~~cycle closure vs 1.0 kcal/mol~~ — **audited and replaced 2026-12-23.**
+  No uncertainty was propagated onto the closure at all, so the fixed
+  tolerance had a false-positive rate that swung with an error nobody
+  computed: 3.2% at a per-edge error of 0.273 kcal/mol, 7.6% at 0.323,
+  **30.7% at 0.564** — a one-in-three chance of changing the protocol on
+  noise. Now `z = closure / sigma(closure)`, flagged at 2 sigma, which pins
+  the false-positive rate at ~4.5% whatever the per-edge error is.
+
+  The honest part: this buys almost no power. Against a 0.5 kcal/mol bias on
+  one edge, 17.5% versus the old 14.6% at our measured error. Power is not a
+  threshold problem, it is a replicate problem — it reaches 46% at a per-edge
+  error of 0.15 kcal/mol and 81% at 0.10. So `q_cycle` now also warns when
+  `sigma(closure) > 0.25`, because below that power the verdict "ok" means
+  *not measured*, not *closes*, and saying otherwise would be the same
+  mistake as the old tolerance in a new costume.
 - 09m drift: `>3σ AND >0.5 of width` — the two clauses may not be independent
   at n = 80–120, in which case the AND adds nothing
 - 09m halves at 4σ, ANDed with a slope-derived quantity
