@@ -268,10 +268,12 @@ non-Gaussianity and reports it as a convergence failure — the same class of
 error, one level up. So it returns no verdict unless both directions passed
 KS.
 
-### Thresholds in this repo not yet put through this test
+### Every threshold in this repo, put through this test
 
-Listed so they are not mistaken for audited. Each is a number that can stop
-work and none has been checked against data that should pass it:
+All five were checked on 2026-12-23 against data constructed to pass them.
+**All five failed** — every one was a number that passing data could not pass,
+or that failing data could. They are struck through below with what replaced
+them. Nothing here is a matter of taste: each line is a measurement.
 
 - ~~cycle closure vs 1.0 kcal/mol~~ — **audited and replaced 2026-12-23.**
   No uncertainty was propagated onto the closure at all, so the fixed
@@ -321,7 +323,30 @@ work and none has been checked against data that should pass it:
   mid-run has no slope and no first-half/second-half difference, and only a
   test that asks what dG does can see it. Note it fires at 2.5σ — marginal,
   not comfortable.
-- 09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`
+- ~~09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`~~ —
+  **audited and replaced 2026-12-23.** The first tested the null that the
+  bootstrap is right, which this script's own docstring rejects. Measured at
+  n = 3: it fires on 1.8% of correct data and catches a genuine 2× under-
+  statement **36.7%** of the time (64.1% at 3×). The sample SD at df = 2 is
+  barely an estimate at all — the 95% interval on s/σ runs **[0.16, 1.92]**.
+  A test that misses two thirds of what it looks for should not be the
+  mechanism.
+
+  No test now: the reported uncertainty is always the larger of the replicate
+  SEM and the bootstrap error on the mean, so neither blindness can win by
+  default. The replicate SD stays in the output as `ddG_scatter_sd_kcal` —
+  under its own name, because it is √n too large to be an uncertainty on the
+  mean and was being quoted as one. The `> 1.0 kcal/mol` check now applies to
+  that reported uncertainty, which is what Mey's scale is about; it was being
+  applied to the scatter.
+
+  Where the scatter does exceed the bootstrap, the flag now says what to do
+  about it — run another replicate, and how many would match the bootstrap's
+  precision — rather than only that something is wrong.
+
+  `cycle_closure` prefers this replicate-based error over the within-run
+  bootstrap as soon as `edge_replicates.json` exists. The closure test is
+  exactly where a within-run error's blindness would be invisible.
 - ~~09l switch-length equivalence `gap <= max(2.0, 2×combined)`~~ —
   **audited and replaced 2026-12-23.** At this edge's measured errors
   (~1.76 kJ/mol per leg) that margin is **4.98 kJ/mol = 1.19 kcal/mol**,

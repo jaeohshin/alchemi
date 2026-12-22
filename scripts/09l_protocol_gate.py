@@ -297,7 +297,18 @@ def cycle_closure(ff: str, triangle: tuple[str, ...] | None = None
             return None
         sign = 1 if rows[edge]["species_A"] == u else -1
         total += sign * val
-        err = s.get("ddG_BAR_err_kcal")
+        # Prefer the replicate-based error once replicates exist: the within-
+        # run bootstrap is blind to everything that differs between runs, and
+        # the closure test is exactly where that blindness would be invisible.
+        err = None
+        agg = RUN_ROOT / edge / ff / "edge_replicates.json"
+        if agg.exists():
+            try:
+                err = json.loads(agg.read_text()).get("ddG_err_kcal")
+            except json.JSONDecodeError:
+                err = None
+        if err is None:
+            err = s.get("ddG_BAR_err_kcal")
         if err is None or err != err:
             return None
         var += err ** 2

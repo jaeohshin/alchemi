@@ -73,18 +73,45 @@ def aggregate(edge: str, ff: str) -> dict | None:
         sd = sem = ci95 = None
 
     boot_mean = sum(boot) / n if n else 0.0
+
+    # The uncertainty ON THE MEAN, which is what every downstream test needs
+    # and what the edge should be quoted with. Two estimates of it exist and
+    # neither dominates: the replicate SEM sees everything the bootstrap
+    # cannot, but at n = 3 it is barely an estimate (the 95% interval on
+    # s/sigma at df = 2 runs from 0.16 to 1.92), while the bootstrap is tight
+    # but blind to anything that differs between replicates. Take the larger
+    # and move on. The replicate SD stays in the output, but as the scatter it
+    # is -- sqrt(n) too large to be an uncertainty on the mean, and reported
+    # under its own name so it is not mistaken for one.
+    err_from_boot = boot_mean / math.sqrt(n) if n else None
+    cands = [x for x in (sem, err_from_boot) if x is not None]
+    err = max(cands) if cands else None
+
     flags: list[str] = []
     if n < 3:
         flags.append(f"only {n} of 3 replicates finished — "
                      f"the spread is not yet an uncertainty estimate")
-    if sd is not None and boot_mean > 0 and sd > 2.0 * boot_mean:
-        flags.append(f"replicate SD {sd:.2f} exceeds twice the mean bootstrap "
-                     f"error {boot_mean:.2f} kcal/mol — the per-run error bars "
-                     f"understate the real uncertainty; this edge is sampling-"
-                     f"limited, not statistics-limited")
-    if sd is not None and sd > 1.0:
-        flags.append(f"replicate SD {sd:.2f} kcal/mol is above the 1 kcal/mol "
-                     f"scale the challenge is scored on")
+    # The old flag here tested "replicate SD > 2 x mean bootstrap", i.e. the
+    # null that the bootstrap is right -- a null this script's own docstring
+    # rejects. Measured at n = 3: it fires on 1.8% of correct data and catches
+    # a genuine 2x understatement only 36.7% of the time (64.1% at 3x). A test
+    # that misses two thirds of what it looks for should not be the mechanism;
+    # taking the larger error unconditionally, as above, needs no test at all.
+    # What IS worth saying is when another replicate would actually help.
+    if sd is not None and err is not None and sd > 2.0 * boot_mean > 0:
+        want = math.ceil((sd / max(boot_mean, 1e-9)) ** 2)
+        flags.append(f"replicate scatter {sd:.2f} kcal/mol against a mean "
+                     f"bootstrap error of {boot_mean:.2f}: the runs disagree "
+                     f"by more than their own error bars, so this edge is "
+                     f"sampling-limited. The reported error already uses the "
+                     f"larger of the two; a 4th replicate is the cheapest way "
+                     f"to pin it (about {min(want, 9)} would match the "
+                     f"bootstrap's precision)")
+    if err is not None and err > 1.0:
+        flags.append(f"uncertainty on the mean {err:.2f} kcal/mol is above the "
+                     f"1 kcal/mol scale the challenge is scored on — that "
+                     f"scale applies to the error on the prediction, which is "
+                     f"this number and not the replicate scatter")
     # Any QC flag raised in any replicate is carried up; a problem seen once is
     # a problem, and averaging must not hide it. The same flag in every
     # replicate is one finding about the edge, not three, so it is reported
@@ -126,6 +153,11 @@ def aggregate(edge: str, ff: str) -> dict | None:
         "bootstrap_err_per_replicate_kcal": {str(k): reps[k].get("ddG_BAR_err_kcal")
                                              for k in order},
         "ddG_mean_kcal": round(mean, 3),
+        # The quantity to quote this edge with, and the one the cycle-closure
+        # test consumes: the larger of the replicate SEM and the bootstrap
+        # error on the mean. Not the scatter below it.
+        "ddG_err_kcal": round(err, 3) if err is not None else None,
+        "ddG_scatter_sd_kcal": round(sd, 3) if sd is not None else None,
         "ddG_sd_kcal": round(sd, 3) if sd is not None else None,
         "ddG_sem_kcal": round(sem, 3) if sem is not None else None,
         "ddG_ci95_kcal": round(ci95, 3) if ci95 is not None else None,
