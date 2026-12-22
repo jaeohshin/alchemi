@@ -1,0 +1,162 @@
+# Operating principles and protocol conformance
+
+Four standing rules for this project, and a conformance table against the
+protocol this method was validated with. Written 2026-12-22.
+
+---
+
+## Principle 1 — Follow the published protocol unless there is a measured reason not to
+
+The reference is **Gapsys, Pérez-Benito, Aldeghi, Seeliger, van Vlijmen,
+Tresadern & de Groot, "Large scale relative protein ligand binding affinities
+using non-equilibrium alchemy", *Chem. Sci.* 2020, 11, 1140–1152**, which
+validated exactly this GROMACS + pmx non-equilibrium method over 482
+perturbations and 13 datasets (AUE 3.64 ± 0.14 kJ/mol, against FEP+ at
+3.66 ± 0.14).
+
+A deviation is allowed only when it is (a) forced by the hardware, or (b)
+justified by a measurement recorded in this repository. "It seemed reasonable"
+is not a justification. Where a deviation exists, this file names it, says
+which, and says what would close it.
+
+Two further sources set the quality gates: **Mey et al., LiveCoMS 2020, 2(1),
+18378** (best practices, §12 checklist) and **Baumann, Gapsys, de Groot &
+Mobley, *J. Phys. Chem. B* 2021, 125, 4241–4261** (how these calculations fail
+and how to detect it).
+
+### Corollary — internal consistency outranks external conformance
+
+This network is cycle-closed: 108 edges over 54 independent cycles, and cycle
+closure is the main quality signal. Two edges in the same cycle run under
+different settings would break that signal in a way no diagnostic can
+separate from a sampling problem. So the simulation parameters are frozen
+across the whole network, and changing them means rerunning the edges already
+done, not running the rest differently.
+
+---
+
+## Principle 2 — Any interruption must be resumable, and resuming must never shorten the sampling
+
+Every stage reuses finished work and refuses partial work:
+
+| stage | completion marker | on interruption |
+|---|---|---|
+| setup (09a) | `em.gro` | rebuilt |
+| equilibration (09b) | `eq<N>.gro` | **continues** with `mdrun -cpi -append` from `eq<N>.cpt` |
+| switching (09b) | last sample of `dhdl<i>.xvg` sits at the end of the switch | per-switch: complete ones kept, truncated ones discarded and redone |
+| analysis (09b) | `edge_summary.json` | recomputed |
+
+The hazard this guards against is not lost work but *silently shortened*
+work. mdrun streams both `.trr` and `dhdl.xvg`, so a killed run leaves
+well-formed short files. Reusing one yields a number that looks fine. Hence:
+
+- A checkpoint is resumed only when `eq<N>.params.json` still matches the
+  requested `eq_ns`, `nsteps`, `nstframe` and `n_frames`. Continuing a 6 ns
+  checkpoint under a 12 ns plan would deliver 6 ns of sampling carrying 12 ns
+  of frame spacing.
+- A `dhdl<i>.xvg` is accepted only if its last sample is at `switch_ps`, which
+  also stops a 50 ps calibration file being reused by a 200 ps run.
+
+Both were verified by killing a real run, not by reading the code: a 1 ns
+equilibration interrupted at 116.2 ps resumed to exactly 26 frames at a uniform
+40 ps spacing from 0 to 1000 ps, with no duplicate or gap across the break.
+
+---
+
+## Principle 3 — The two sites run identical software, and an edge can move between them mid-flight
+
+Sites: this desktop (`/data/work/alchemi`, Ryzen 9 9950X, 1× RTX 4090) and the
+ada cluster (`ada.kias.re.kr`, `/gpfs/jaeohshin/work/alchemi`, EPYC 7543,
+RTX 4090 × 2 on the login node plus 20 more under SLURM).
+
+| component | pinned to | checked by |
+|---|---|---|
+| GROMACS | 2025.6, CUDA 12.9, `sm_89` | `gmx --version` |
+| pmx | deGrootLab/pmx `develop` @ **60e98f707** | commit sha, not pip's version string |
+| Python | 3.11.18; numpy 2.4.6, scipy 1.17.1 | `09i_sync_ada.sh verify` |
+| mdp / scripts | whatever `09i push` last sent | `rsync --checksum` |
+
+**pip's version string is not the identity.** pmx's versioneer reports `2.1`
+without git metadata and an untagged git-describe string with it, for the same
+code. Compare commits.
+
+**The one unavoidable difference** is SIMD: `AVX_512` on Zen 5, `AVX2_256` on
+Zen 3. The binary cannot be copied between them; each site builds its own. This
+changes floating-point summation order, so the two sites will not reproduce
+each other bit for bit — the same is already true of two runs on one GPU, where
+atomics make the order non-deterministic (measured: the alone-vs-alone spread
+exceeds the alone-vs-MPS spread).
+
+After any pmx reinstall, run `scripts/00c_patch_pmx_numpy2.py`, which carries
+the pin in its header.
+
+### Moving an edge between sites
+
+`scripts/09i_sync_ada.sh` has `push`, `pull`, `verify`, and `move-out` /
+`move-in` for one edge's whole working tree, checkpoints included. Caveat,
+stated because it has NOT been tested: a GROMACS checkpoint holds physical
+state and should resume under a differently-built `gmx` of the same version,
+but mdrun may object to the build difference. Until an edge has actually been
+carried across and finished, move edges **between** stages, not during one.
+
+---
+
+## Principle 4 — Record the reason, not just the result
+
+Every parameter in this project traces to either a cited paper or a measurement
+in this repository. Negative results are recorded too: the switch-length
+calibration that refuted longer complex switches, and the co-ion restraint that
+measurement showed to be unnecessary, are both in the git history with their
+numbers. A parameter nobody can justify is a bug waiting to be found by a
+reviewer.
+
+---
+
+## Conformance table
+
+Reference = Gapsys 2020 unless noted.
+
+| parameter | reference | here | status |
+|---|---|---|---|
+| equilibration per end state | 6 ns NPT | 6 ns (tier A) | **match** |
+| discarded before frames | first 2 ns (33%) | first 20% | **match**, near enough |
+| frames per leg per direction | 80 | 80 (tier A) | **match** |
+| transition length | 50 ps | 50 ps (tier A) | **match** |
+| directions | both | both | **match** |
+| water model | TIP3P | TIP3P | **match** |
+| salt | 150 mM NaCl | 150 mM NaCl | **match** |
+| box shape | dodecahedron | dodecahedron | **match** |
+| estimator | CFT maximum likelihood (= BAR) | BAR | **match** |
+| PME grid spacing | 0.12 nm | 0.12 nm | **match** |
+| constraints | LINCS, h-bonds | LINCS, h-bonds | **match** |
+| dispersion correction | EnerPres | EnerPres | **match** |
+| **solvent buffer** | **≥1.5 nm to the walls** | 1.0 nm complex / 1.2 nm water; **1.5 nm on the 4 charge bridges** | **DEVIATION — to close** |
+| **real-space cutoff** | **1.1 nm** | 1.0 nm | **DEVIATION — to close** |
+| **vdW treatment** | **switched smoothly 1.0 → 1.1 nm** | potential-shift at 1.0 nm | **DEVIATION — to close** |
+| **thermostat τ** | **0.1 ps (v-rescale)** | 0.5 ps (v-rescale) | **DEVIATION — to close** |
+| **independent replicates** | **3** | 1 | **DEVIATION — cost-bound, see below** |
+| barostat | Parrinello–Rahman, τ = 5 ps | C-rescale, τ = 5 ps | **justified**: C-rescale is GROMACS 2025's recommended barostat and samples the correct ensemble, which Parrinello–Rahman does not during equilibration |
+| soft core | "a modified soft-core potential", values not stated | α 0.3, p 1, σ 0.25 | **cannot be compared** — the reference gives no values |
+| SIMD | not applicable | AVX_512 / AVX2_256 | **forced by hardware** |
+| cycle closure | none — edges treated as independent pairs | 108 edges, 54 cycles | **we exceed the reference** |
+
+### On replicates
+
+All three sources ask for 3+ independent replicates, and Baumann 2021 makes
+replicate spread the *primary* convergence diagnostic, warning that bootstrap
+and analytical errors both underestimate the true uncertainty. We run one.
+
+At the measured rate this is arithmetic, not preference: 1 replicate × 2 force
+fields ≈ 12.7 days on one 4090; 3 replicates ≈ 38 days, against an intermediate
+deadline of 2027-01-15. It becomes affordable only with the ada GPUs. Until
+then the network's 54 cycles provide partial redundancy — they catch random
+per-edge error, though not bias common to several edges, which cancels inside a
+cycle and is invisible to cycle closure.
+
+### Closing the first four deviations
+
+Buffer, cutoff, vdW treatment and thermostat τ are all cheap to change and all
+require, by the corollary to Principle 1, rerunning the edges already finished
+under the old settings: `A_023__A_050` plus the 4 charge bridges, about 16 GPU-h.
+Doing it before the remaining 104 edges start costs that; doing it after costs
+the whole campaign.
