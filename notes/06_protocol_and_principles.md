@@ -405,6 +405,45 @@ and was wrong to — the discard scan puts that same leg's dG shift at
 
 ---
 
+## Recommendations checked and declined
+
+Principle 4 asks for the reason behind a decision. A decision *not* to change
+something needs one too, or it looks like it was never considered.
+
+### Pooling work values across replicates instead of averaging ddG — declined
+
+Baumann et al. §4.5 pool all work values from their repeats into one free
+energy estimate and use the separate repeats only for the uncertainty. The
+argument for copying them here was that BAR is nonlinear, so the mean of three
+biased estimates is not the pooled estimate, and that pooling triples the
+sample count in the overlap region — which at ~3 crossings per direction
+sounded decisive.
+
+Measured, at 400 trials of 3 replicates x 120 transitions, Crooks-consistent:
+
+| W_diss | regime | mean-of-3 bias / RMS | pooled bias / RMS |
+|---|---|---|---|
+| 5 | comfortable | −0.003 / 0.207 | −0.002 / 0.206 |
+| 20 | **ours** | +0.024 / 0.712 | +0.017 / 0.714 |
+| 35 | thin | −0.017 / 1.622 | −0.013 / **1.706** |
+
+Identical within noise at our overlap, and slightly *worse* pooled when the
+overlap is thin. BAR's nonlinearity is simply not severe enough at n = 120 per
+replicate for the two to part company.
+
+So the change is declined, and the reason is not only that it buys nothing: it
+would also cost something real. Pooling produces one number with no spread
+attached, and the replicate spread is our primary convergence diagnostic. A
+replicate that lands in a different basin shows up as spread when the
+estimates are averaged and vanishes into the pool when they are not.
+
+Same caveat as everywhere else in this file: the draws are Gaussian and our
+legs are not. If a leg's work turns out heavy-tailed enough for the
+nonlinearity to bite, this measurement does not cover it — but the burden now
+sits with the claim rather than with the status quo.
+
+---
+
 ## Conformance table
 
 Reference = Gapsys 2020 unless noted.
