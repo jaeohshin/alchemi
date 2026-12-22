@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=rbfe
 #SBATCH --partition=normal
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:RTX4090:1
 #SBATCH --cpus-per-task=10
 #SBATCH --ntasks=1
 #SBATCH --nodes=1
@@ -21,12 +21,22 @@
 # be free to land on different nodes at different times -- that is the whole
 # point of them. Build the file with:
 #
-#   for r in 1 2 3; do awk -v r=$r '{print $1, r}' edges.txt; done > jobs.txt
+#   for r in 2 3; do awk -v r=$r '{print $1, r}' edges.txt; done > jobs.txt
+#
+# Replicates 2 and 3, because replicate 1 belongs to the desktop -- see the
+# division of work in 09k_worker.sh. ada's availability is not ours to predict,
+# and this split means that if no task here ever runs, replicate 1 still
+# completes and all 54 cycles still close.
 #
 # WHY THESE RESOURCES
-#   --gres=gpu:1        one 4090 per edge. The switches are independent, so more
+#   --gres=gpu:RTX4090:1
+#                       one 4090 per edge. The switches are independent, so more
 #                       GPUs are better spent on more edges in parallel than on
-#                       splitting one edge.
+#                       splitting one edge. The model is named on purpose: this
+#                       project's GROMACS was built with sm_89 cubins and no
+#                       PTX, so it would not start on ada-004's RTX6000 if that
+#                       card is the Ampere A6000 (sm_86). 16 of the cluster's
+#                       22 GPUs are 4090s, which is enough.
 #   --cpus-per-task=10  ada-001/002 carry 6 GPUs across 64 cores, so ~10 cores is
 #                       this job's fair share of a node. The alchemical non-bonded
 #                       kernel runs on the CPU and is about half of a switch's wall
@@ -41,8 +51,11 @@
 #                       work since the last checkpoint -- GROMACS writes one every
 #                       15 minutes by default.
 #
-# NOTE: this script has not yet been run on ada. Nothing here has been validated
-# against the real scheduler -- treat the first submission as a test.
+# ada's policy is that jobs go through SLURM. The login node has two idle
+# 4090s and they are not ours to take: measured there, equilibration ran at 20
+# ps/min against the desktop's 230 -- 11.5x slower, because the node caps at
+# 3.74 GHz and is shared with everyone's interactive work. Even setting the
+# policy aside it was never worth having.
 set -euo pipefail
 
 EDGE_FILE="${1:?usage: sbatch --array=... 09h_ada_edge.sbatch <job_list_file> [ff] [replicate]}"
@@ -91,25 +104,34 @@ export CUDA_MPS_PIPE_DIRECTORY="${MPS_ROOT}/pipe"
 export CUDA_MPS_LOG_DIRECTORY="${MPS_ROOT}/log"
 mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
 nvidia-cuda-mps-control -d
+# The daemon inherits SLURM's CUDA_VISIBLE_DEVICES and so serves exactly the
+# GPU this job was granted. Its clients then see only that one device, and see
+# it as index 0 -- a client that asks again for the physical index finds no GPU
+# at all and mdrun stops with "no GPU is detected". Measured on ada's login
+# node: daemon started with 1 and client with 1 gives no GPU, client with 0
+# gives "1 compatible GPU".
+echo "    MPS serving CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}; \
+clients will use 0"
+export CUDA_VISIBLE_DEVICES=0
 cleanup() {
     echo quit | nvidia-cuda-mps-control 2>/dev/null || true
     rm -rf "$MPS_ROOT"
 }
 trap cleanup EXIT
 
-# Build the edge if this is its first run here; 09a is idempotent and skips a
-# complete setup. Every leg gets a 1.5 nm buffer to the box wall (see 09a).
-$PY -u scripts/09a_setup_pmx_edge.py --edge "$EDGE" --ff "$FF" --replicate "$REP"
-
-$PY -u scripts/09b_run_pmx_edge.py --edge "$EDGE" --ff "$FF" --replicate "$REP" \
-    --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))"
-
-$PY -u scripts/09e_check_finite_size.py --edge "$EDGE" --ff "$FF" \
-    --replicate "$REP" || true
-
-# Fold this replicate in with whichever of its siblings have already landed.
-# Safe to run while the others are still going: it reports n_replicates and
-# flags anything short of three, so a partial aggregate cannot pass for final.
-$PY -u scripts/09j_aggregate_replicates.py --edge "$EDGE" --ff "$FF" || true
+# Everything below goes through the campaign queue rather than calling 09a and
+# 09b directly, so a SLURM task gets the same machinery as a desktop worker:
+# the lock (which does work here -- every ada node sees the same /gpfs), the
+# retry cap, the disk housekeeping, the replicate aggregation, and a clean stop
+# that lets GROMACS checkpoint before the job dies. scancel and a --requeue
+# preemption therefore cost almost nothing.
+#
+# --limit 1 with --only and --replicates pins the task to the one run its array
+# index names. If that run is already finished the task exits immediately,
+# which is what makes resubmitting a whole array after a partial failure safe.
+$PY -u scripts/09g_campaign.py --run \
+    --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
+    --site "ada-${SLURM_JOB_ID}" \
+    -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))"
 
 echo "=== edge ${EDGE} [${FF}] r${REP} finished $(date -Is)"

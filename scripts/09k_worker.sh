@@ -18,18 +18,20 @@
 #
 # ACROSS SITES the lock is no help -- the desktop writes to /data and ada to
 # /gpfs, so neither sees the other's locks, and ada's first worker duly took a
-# run the desktop was 40 minutes into. Each worker therefore gets a shard, and
-# the three in use are:
+# run the desktop was 40 minutes into. The two sites are kept apart by
+# replicate, not by shard:
 #
-#   desktop    ALCHEMI_SHARD=0/3
-#   ada gpu 0  ALCHEMI_SHARD=1/3
-#   ada gpu 1  ALCHEMI_SHARD=2/3
+#   desktop          ALCHEMI_REPLICATES=1     (216 runs)
+#   ada, via SLURM   replicates 2 and 3       (432 runs, 09h_ada_edge.sbatch)
 #
-# Shard membership is a hash of the run key, so every machine computes the same
-# answer and a restart cannot reshuffle it. Add a fourth GPU and the shard
-# count changes for everyone: stop all the workers, then restart them as i/4.
-# Runs already finished stay finished -- the queue reads that from disk -- so
-# resharding costs nothing but the restart.
+# Split this way rather than by hash because ada's availability is not ours to
+# predict -- all 22 cluster GPUs are allocated and 74 jobs are queued ahead of
+# us. If ada never runs a single task, replicate 1 still completes here, all 54
+# cycles close, and there is something to submit. A hash split would instead
+# leave holes scattered through every replicate and nothing finished.
+#
+# ALCHEMI_SHARD=I/N is still available for two workers that share a GPU budget
+# but not a filesystem; it is simply not what divides desktop from ada today.
 #
 # Why the charge bridges go first: they are the four edges carrying a net
 # charge change, handled with a co-alchemical ion, and the only ones whose
@@ -55,8 +57,9 @@ ALCHEMI_QUIET=1 source scripts/00f_env.sh
 PY="${ALCHEMI_ENV}/bin/python"
 mkdir -p logs
 
-SHARD=()
-[[ -n "${ALCHEMI_SHARD:-}" ]] && SHARD=(--shard "${ALCHEMI_SHARD}")
+SCOPE=()
+[[ -n "${ALCHEMI_SHARD:-}" ]] && SCOPE+=(--shard "${ALCHEMI_SHARD}")
+[[ -n "${ALCHEMI_REPLICATES:-}" ]] && SCOPE+=(--replicates "${ALCHEMI_REPLICATES}")
 
 NTOMP="${ALCHEMI_NTOMP:-2}"
 BUDGET=()
@@ -90,18 +93,18 @@ else
 fi
 
 echo "=== worker on ${ALCHEMI_SITE:-$(hostname)} gpu ${GPU_TAG} starting $(date -Is)"
-echo "    ntomp ${NTOMP}, budget: ${BUDGET[*]}, shard: ${ALCHEMI_SHARD:-all}"
+echo "    ntomp ${NTOMP}, budget: ${BUDGET[*]}, scope: ${SCOPE[*]:-everything}"
 alchemi_versions
 
 BRIDGES=$(awk -F, '$8==1 {printf "%s,", $1}' outputs/network/production_plan.csv \
           | sed 's/,$//')
 
 echo "=== pass 1: the four charge bridges"
-$PY -u scripts/09g_campaign.py --run --only "$BRIDGES" "${SHARD[@]}" \
+$PY -u scripts/09g_campaign.py --run --only "$BRIDGES" "${SCOPE[@]}" \
     -- --ntomp "$NTOMP" "${BUDGET[@]}"
 
 echo "=== pass 2: the rest of the network"
-$PY -u scripts/09g_campaign.py --run "${SHARD[@]}" \
+$PY -u scripts/09g_campaign.py --run "${SCOPE[@]}" \
     -- --ntomp "$NTOMP" "${BUDGET[@]}"
 
 $PY scripts/10_status.py
