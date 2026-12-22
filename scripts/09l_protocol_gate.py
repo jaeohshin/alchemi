@@ -86,6 +86,26 @@ TRIANGLE = ("A_002__A_020", "A_020__A_050", "A_002__A_050")
 # the closure, so closure will not catch it. 1 kJ/mol is 0.24 kcal/mol.
 EQUIV_MARGIN_KJ = 1.0
 
+# Switch counts for the two calibration points. The first version ran 120 at
+# each length, which is 6 ns of switching against 24 -- so "longer switch" and
+# "four times the sampling" moved together and no result could be attributed
+# to either. Baumann et al. hold total cost fixed for exactly this reason.
+#
+# Matching cost by raising the short-switch count does not work here: the
+# equilibration trajectory holds 151 frames written every 80 ps, so 480 frames
+# simply are not in it, and producing them would mean re-running the
+# equilibration -- which is the one thing step 4 was designed to avoid.
+#
+# So match downward instead. 120 x 50 ps and 30 x 200 ps are both 6 ns, both
+# come out of the same 151 frames, and the 30-switch point costs nothing at
+# all: it is every fourth work value of the 120-switch production leg already
+# on disk. The frame spacing then differs the other way -- 80 ps for the short
+# switches against 320 ps for the long ones -- so the long-switch set is the
+# more independent of the two. That asymmetry is part of what is being
+# decided, not a defect, and both numbers are reported.
+CAL_LO_SWITCHES = 120
+CAL_HI_SWITCHES = 30
+
 CAL_LO_PS = 50
 CAL_HI_PS = 200
 
@@ -376,9 +396,22 @@ def q_tier_switch() -> tuple[str, str]:
         return "pending", "the production complex leg has no BAR result"
     lo, hi = CAL_LO_PS, CAL_HI_PS
     d_lo = lo_res["BAR"]["dG_kJ"]
-    d_hi = hi_res["BAR"]["dG_kJ"]
     e_lo = lo_res["BAR"]["err_kJ"]
-    e_hi = hi_res["BAR"]["err_kJ"]
+
+    # The long-switch point at MATCHED cost: every fourth work value of the
+    # production leg, which is 30 switches x 200 ps = 6 ns against the short
+    # point's 120 x 50 ps. Costs nothing -- the work values are on disk. The
+    # full 120-switch result is kept alongside it for reference, but it must
+    # not be the comparison point, because it is four times the sampling.
+    sub = WORK.subset_bar(RUN_ROOT / BRIDGE / "gaff2" / "r1" / "complex",
+                          every=CAL_HI_SWITCHES and
+                          max(1, (hi_res.get("n_switches") or 120) // CAL_HI_SWITCHES))
+    if sub is None:
+        return "pending", (f"the {hi} ps leg's work values are not on disk, so "
+                           f"the matched-cost subset cannot be formed. Re-run "
+                           f"that leg with --keep-raw")
+    d_hi, e_hi = sub["dG_kJ"], sub["err_kJ"]
+    n_sub_lo = lo_res.get("n_switches") or CAL_LO_SWITCHES
     gap = abs(d_lo - d_hi)
     comb = (e_lo ** 2 + e_hi ** 2) ** 0.5
     # Hysteresis alongside dG, because the pattern already seen on the tier-A
@@ -389,9 +422,11 @@ def q_tier_switch() -> tuple[str, str]:
     h_hi = hi_res.get("hysteresis_kJ")
     hyst = (f"; hysteresis {h_lo:.1f} -> {h_hi:.1f} kJ/mol"
             if h_lo is not None and h_hi is not None else "")
-    note = (f"{lo} ps: {d_lo:.2f} +- {e_lo:.2f} kJ/mol; "
-            f"{hi} ps: {d_hi:.2f} +- {e_hi:.2f}; difference {gap:.2f} "
-            f"({gap / comb:.1f} sigma){hyst}")
+    note = (f"{lo} ps x{n_sub_lo}: {d_lo:.2f} +- {e_lo:.2f} kJ/mol; "
+            f"{hi} ps x{sub['n']} (matched cost): {d_hi:.2f} +- {e_hi:.2f}; "
+            f"difference {gap:.2f} ({gap / comb:.1f} sigma); full "
+            f"{hi} ps x{hi_res.get('n_switches')}: "
+            f"{hi_res['BAR']['dG_kJ']:.2f} +- {hi_res['BAR']['err_kJ']:.2f}{hyst}")
 
     # An equivalence claim needs its margin fixed in advance, not read off the
     # error it happens to have. The old test accepted "the long switch buys
@@ -405,6 +440,26 @@ def q_tier_switch() -> tuple[str, str]:
     if gap > 2 * comb:
         return "FAIL", (note + f" — the two switch lengths genuinely differ; "
                                f"keep {hi} ps and keep paying for it")
+
+    # At matched switching cost the useful question is not "are the means
+    # equal" -- which one edge cannot settle -- but "which spends the same
+    # GPU time more precisely". That one is decidable, and it is the question
+    # the budget actually turns on.
+    n_lo = lo_res.get("n_switches") or CAL_LO_SWITCHES
+    n_hi = CAL_HI_SWITCHES          # the matched-cost subset, not the full leg
+    cost_lo, cost_hi = n_lo * lo / 1000, n_hi * hi / 1000
+    matched = abs(cost_lo - cost_hi) < 0.1 * max(cost_lo, cost_hi)
+    if matched and gap <= 2 * comb:
+        better = f"{lo} ps" if e_lo < e_hi else f"{hi} ps"
+        ratio = max(e_lo, e_hi) / min(e_lo, e_hi) if min(e_lo, e_hi) else float("nan")
+        return "ok", (
+            note + f" — at matched cost ({cost_lo:.1f} vs {cost_hi:.1f} ns of "
+            f"switching) the means agree within {2 * comb:.2f} kJ/mol and "
+            f"**{better}** is the more precise, by {ratio:.1f}x "
+            f"({e_lo:.2f} vs {e_hi:.2f} kJ/mol). Frame spacing differs by "
+            f"design -- {9600 / n_lo:.0f} ps against {9600 / n_hi:.0f} ps -- so "
+            f"the shorter-switch error bar is the more optimistic of the two, "
+            f"and a {ratio:.1f}x margin is only meaningful if it survives that")
     if gap + 2 * comb <= EQUIV_MARGIN_KJ:
         return "ok", (note + f" — equivalent to within {EQUIV_MARGIN_KJ} kJ/mol; "
                              f"dropping the complex leg to {lo} ps would cut "
@@ -509,7 +564,7 @@ def main() -> None:
         run([str(PY), "-u", str(SCRIPTS / "09c_calibrate_switch_length.py"),
              "--edge", BRIDGE, "--ff", "gaff2", "--leg", "complex",
              "--replicate", "1", "--switch-ps", str(CAL_LO_PS),
-             "--switches", "120", "--par", str(opts.par),
+             "--switches", str(CAL_LO_SWITCHES), "--par", str(opts.par),
              "--ntomp", str(opts.ntomp)])
     except KeyboardInterrupt as e:
         print(f"\ngate stopped ({e}); every step resumes where it left off",

@@ -333,6 +333,33 @@ def discard_scan(legdir: Path, ks: tuple[int, ...] = (0, 10, 20, 40)
     return out
 
 
+def subset_bar(legdir: Path, every: int) -> dict | None:
+    """BAR on every `every`-th work value of a finished leg.
+
+    Lets a long-switch run be compared against a short-switch one at matched
+    total cost without spending any GPU time: 30 of 120 switches at 200 ps is
+    6 ns, the same as 120 at 50 ps, and the work values are already on disk.
+    Taking every fourth rather than the first thirty keeps the subset spread
+    over the whole equilibration instead of concentrated in its first quarter.
+    """
+    try:
+        from pmx.estimators import BAR
+    except Exception:                                         # pragma: no cover
+        return None
+    wf = read_work(legdir / "work_fwd.dat")[::max(1, every)]
+    wr = read_work(legdir / "work_rev.dat")[::max(1, every)]
+    if len(wf) < 8 or len(wr) < 8:
+        return None
+    # pmx prints 400 progress lines per bootstrap; the gate's log should not
+    # carry them.
+    import contextlib, io, os, sys
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        b = BAR(wf, wr, T=298.15, nboots=200)
+    return {"n": len(wf), "every": every, "dG_kJ": round(b.dg, 3),
+            "err_kJ": round(float(b.err_boot), 3)}
+
+
 def conv_residual(leg: dict, n: int | None = None,
                   reps: int = 200, seed: int = 0) -> tuple[float, str] | None:
     """How anomalous is this leg's BAR Conv, given the shape of its own work

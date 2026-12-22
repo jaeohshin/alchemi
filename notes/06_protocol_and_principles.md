@@ -405,6 +405,58 @@ and was wrong to — the discard scan puts that same leg's dG shift at
 
 ---
 
+## An analysis of mine that did not survive its own check
+
+2026-12-23. Worth writing down because the discipline that caught it is the
+same one applied to the thresholds, turned inward.
+
+Taking nested subsets of the bridge complex leg's 120 work values — every
+8th, 4th, 2nd, all — the BAR error fell far slower than 1/√n:
+
+| every | n | err (kJ/mol) | err·√n |
+|---|---|---|---|
+| 8 | 15 | 1.86 | 7.21 |
+| 4 | 30 | 1.63 | 8.91 |
+| 2 | 60 | 1.69 | 13.12 |
+| 1 | 120 | 1.21 | 13.24 |
+
+`err·√n` should be constant for independent samples. It nearly doubles. The
+obvious reading — the 120 switches drawn 80 ps apart are strongly correlated,
+so extra switches buy little, so the lever is equilibration or replicates
+rather than switch count — would have been a significant finding about the
+whole budget.
+
+It is wrong. `[::every]` always starts at index 0, so the subsets are nested
+**and phase-locked**: they share frames and they all share the first one. The
+dG values gave it away, stepping 284.41 / 284.39 / 286.17 / 286.02 — a 1.7
+kJ/mol jump between the small and large subsets that has nothing to do with
+sample size.
+
+The clean version, four **disjoint** 30-switch subsets (offsets 0–3):
+
+| offset | dG | own err |
+|---|---|---|
+| 0 | 284.39 | 1.56 |
+| 1 | 285.71 | 1.52 |
+| 2 | 287.71 | 2.59 |
+| 3 | 285.88 | 1.28 |
+
+Spread 3.32 kJ/mol, SD 1.37. If the switches were independent the full-set
+error would be about 1.37/√4 = 0.69 kJ/mol; BAR reports 1.21. So BAR's
+bootstrap is **conservative** here by roughly 1.75×, not optimistic, and the
+switches carry close to independent information. The opposite of the finding
+I nearly filed.
+
+Two things to keep from it. First: nested subsets cannot measure correlation,
+and any future use of `subset_bar` for that purpose must vary the offset.
+Second, and useful: the spread across disjoint subsets of one leg — 3.32
+kJ/mol, 0.79 kcal/mol here — is a free, within-replicate measure of how much
+the answer moves with which frames happen to be chosen. It is not a substitute
+for replicate spread, since every subset shares one equilibration, but it is
+the cheapest lower bound on it available.
+
+---
+
 ## Recommendations checked and declined
 
 Principle 4 asks for the reason behind a decision. A decision *not* to change
