@@ -29,3 +29,10 @@ mdout.mdp
 .DS_Store
 *.swp
 *.swo
+
+# pmx hybrid build intermediates (regenerable via scripts/08c_build_hybrids.py);
+# the hybrid topologies themselves (merged.itp, mergedA/B.pdb, ffmerged.itp,
+# pairs*.dat) ARE committed as the archived inputs to the production RBFE runs.
+outputs/network/hybrids/*/*/o1.pdb
+outputs/network/hybrids/*/*/o2.pdb
+outputs/network/hybrids/*/*/*.stdout
