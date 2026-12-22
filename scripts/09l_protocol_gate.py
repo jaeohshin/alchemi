@@ -1,0 +1,340 @@
+#!/usr/bin/env python
+"""
+09l — Close the four open protocol questions before the campaign is committed.
+
+Why a gate at all. By the corollary to Principle 1 the simulation parameters
+are frozen across the whole network: two edges of one cycle run under
+different settings break cycle closure in a way no diagnostic can separate
+from a sampling problem. So a parameter changed after the fact does not cost
+the edges still to come -- it costs the edges already done. Four questions are
+still open, and each of them could change a parameter:
+
+  1. tier B and C sampling has never been measured. The switch-length
+     calibration was run on ONE tier-A edge, and found BAR dG flat at
+     5.00 / 4.85 / 4.87 kJ/mol across 50, 100 and 200 ps. Tier B's 100 ps and
+     tier C's 200 ps + 12 ns are an assumption -- more dummy atoms, so
+     presumably more dissipation -- and tier C alone is 511 of the remaining
+     916 GPU-h. If the assumption is too generous we are paying 2-4x for
+     nothing; if it is not generous enough the heavy edges are wrong.
+
+  2. the water leg of a charge bridge showed BAR Conv +0.63 +- 0.10, six sigma
+     from zero, under the previous protocol. Either 12 ns is enough now or it
+     is not.
+
+  3. openff230 has never been run. Not one edge, in either leg. 216 hybrids
+     were built and passed QC, but QC is not a simulation.
+
+  4. no cycle has ever been closed. This is the project's main quality signal
+     and the one place it exceeds the reference, and there is not a single
+     measurement of it.
+
+The gate answers all four with about a day of one GPU, then prints a verdict
+per question. It deliberately does NOT decide anything: a gate that passed
+itself would be worthless. Read the verdicts, change the protocol or don't,
+and only then fill the queues.
+
+    .local/alchemi_env/bin/python scripts/09l_protocol_gate.py --run
+    .local/alchemi_env/bin/python scripts/09l_protocol_gate.py --verdict
+
+--verdict re-reads the artifacts and reprints the table, changing nothing, so
+it is safe to call while --run is still going.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import itertools
+import json
+import os
+import signal
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+RUN_ROOT = ROOT / "outputs" / "pmx_runs"
+CAL_ROOT = RUN_ROOT / "_calibration"
+PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
+PY = Path(sys.executable)
+
+# The bridge the desktop is already part-way through, so step 1 resumes rather
+# than restarts, and step 4 can reuse its equilibration for free.
+BRIDGE = "A_018__A_035"
+
+# An all-tier-A, charge-bridge-free triangle. 18 of the 36 triangles in the
+# network qualify; this is one of the cheapest. Three edges is the shortest
+# closed loop the network has, so it is the cheapest possible closure test.
+TRIANGLE = ("A_002__A_020", "A_020__A_050", "A_002__A_050")
+
+# Switch lengths to compare on the tier-C bridge. 200 ps is what the plan
+# assigns it; 50 ps is the tier-A value the calibration validated. If dG
+# agrees within the replicate-scale uncertainty, tier C is overspending 4x on
+# the complex leg.
+CAL_PS = (50, 200)
+
+
+def run(cmd: list[str], **kw) -> int:
+    print(f"\n$ {' '.join(str(c) for c in cmd)}\n", flush=True)
+    return subprocess.run(cmd, cwd=ROOT, **kw).returncode
+
+
+def campaign(extra: list[str], run_args: list[str]) -> int:
+    return run([str(PY), "-u", str(SCRIPTS / "09g_campaign.py"), "--run"]
+               + extra + ["--"] + run_args)
+
+
+# ------------------------------------------------------------- verdicts ---
+
+def plan_rows() -> list[dict]:
+    with PLAN.open() as fh:
+        return list(csv.DictReader(fh))
+
+
+def summary(edge: str, ff: str, rep: int = 1) -> dict | None:
+    f = RUN_ROOT / edge / ff / f"r{rep}" / "edge_summary.json"
+    if not f.exists():
+        return None
+    try:
+        return json.loads(f.read_text())
+    except json.JSONDecodeError:
+        return None
+
+
+def q_water_equil() -> tuple[str, str]:
+    """Question 2: is the charge bridge's water leg converged?"""
+    s = summary(BRIDGE, "gaff2")
+    if s is None:
+        return "pending", f"{BRIDGE} [gaff2] r1 has not finished"
+    out = []
+    worst = 0.0
+    for leg in ("water", "complex"):
+        res = (s.get("legs") or {}).get(leg) or {}
+        conv = res.get("BAR_convergence")
+        err = res.get("BAR_convergence_err") or 0.0
+        if conv is None:
+            return "pending", f"{leg} leg has no BAR Conv"
+        sig = abs(conv) / err if err else float("inf")
+        worst = max(worst, sig)
+        out.append(f"{leg} Conv {conv:+.2f} +- {err:.2f} ({sig:.1f} sigma)")
+    verdict = "ok" if worst <= 3 else "FAIL"
+    note = "; ".join(out)
+    if verdict == "FAIL":
+        note += " — lengthen equil_ns for this leg and rerun the bridges"
+    return verdict, note
+
+
+def q_openff() -> tuple[str, str]:
+    """Question 3: does openff230 run at all, and does it agree with gaff2?"""
+    done = [(e, summary(e, "openff230")) for e in TRIANGLE]
+    missing = [e for e, s in done if s is None]
+    if missing:
+        return "pending", f"openff230 not finished for {', '.join(missing)}"
+    diffs = []
+    for e, s in done:
+        g = summary(e, "gaff2")
+        if g is None:
+            continue
+        diffs.append(abs(s["ddG_BAR_kcal"] - g["ddG_BAR_kcal"]))
+    if not diffs:
+        return "ok", "openff230 completed; no gaff2 counterpart to compare yet"
+    worst = max(diffs)
+    # Gapsys 2020 measured GAFF and CGenFF erring in opposite directions on 33%
+    # of perturbations, so the two force fields are NOT expected to agree --
+    # they are averaged on purpose. This checks only that openff230 produces
+    # finite, sane numbers, not that it matches.
+    return "ok", (f"openff230 completed all {len(done)} edges; largest "
+                  f"gaff2/openff230 difference {worst:.2f} kcal/mol "
+                  f"(disagreement is expected -- the two are averaged)")
+
+
+def cycle_closure(ff: str) -> tuple[float, list[str]] | None:
+    """Signed sum of ddG around TRIANGLE, following each edge's own direction."""
+    rows = {r["edge_id"]: r for r in plan_rows()}
+    nodes: list[str] = []
+    for e in TRIANGLE:
+        r = rows[e]
+        for n in (r["species_A"], r["species_B"]):
+            if n not in nodes:
+                nodes.append(n)
+    if len(nodes) != 3:
+        return None
+    # Walk the triangle as a loop and add each edge with the sign its own
+    # direction gives. An edge_id A__B means A -> B; traversed the other way
+    # it contributes with the opposite sign.
+    a, b, c = nodes
+    loop = [(a, b), (b, c), (c, a)]
+    total, parts = 0.0, []
+    for u, v in loop:
+        edge = next((e for e in TRIANGLE
+                     if {rows[e]["species_A"], rows[e]["species_B"]} == {u, v}),
+                    None)
+        if edge is None:
+            return None
+        s = summary(edge, ff)
+        if s is None:
+            return None
+        val = s["ddG_BAR_kcal"]
+        sign = 1 if rows[edge]["species_A"] == u else -1
+        total += sign * val
+        parts.append(f"{u}->{v} {sign * val:+.3f}")
+    return total, parts
+
+
+def q_cycle() -> tuple[str, str]:
+    """Question 4: does a cycle close?"""
+    out = []
+    worst = 0.0
+    seen = False
+    for ff in ("gaff2", "openff230"):
+        res = cycle_closure(ff)
+        if res is None:
+            out.append(f"{ff}: incomplete")
+            continue
+        seen = True
+        total, parts = res
+        worst = max(worst, abs(total))
+        out.append(f"{ff}: {' '.join(parts)} = {total:+.3f}")
+    if not seen:
+        return "pending", "; ".join(out)
+    # Mey et al. put the scoring scale at 1 kcal/mol, and a closure error is a
+    # sum of three independent edges, so it should sit comfortably inside that
+    # if each edge is converged.
+    verdict = "ok" if worst <= 1.0 else "FAIL"
+    note = "; ".join(out) + f" | worst |closure| = {worst:.3f} kcal/mol"
+    if verdict == "FAIL":
+        note += (" — above the 1 kcal/mol scoring scale; the edges are not "
+                 "converged and no parameter should be frozen yet")
+    return verdict, note
+
+
+def q_tier_switch() -> tuple[str, str]:
+    """Question 1: does a tier-C edge need its 200 ps complex switch?"""
+    got = {}
+    for ps in CAL_PS:
+        f = CAL_ROOT / f"{BRIDGE}_gaff2_r1_complex_{ps}ps" / "calibration.json"
+        if f.exists():
+            try:
+                got[ps] = json.loads(f.read_text())
+            except json.JSONDecodeError:
+                pass
+    if len(got) < len(CAL_PS):
+        miss = [ps for ps in CAL_PS if ps not in got]
+        return "pending", f"calibration missing at {miss} ps"
+    lo, hi = min(CAL_PS), max(CAL_PS)
+    d_lo = got[lo]["BAR"]["dG_kJ"]
+    d_hi = got[hi]["BAR"]["dG_kJ"]
+    e_lo = got[lo]["BAR"]["err_kJ"]
+    e_hi = got[hi]["BAR"]["err_kJ"]
+    gap = abs(d_lo - d_hi)
+    comb = (e_lo ** 2 + e_hi ** 2) ** 0.5
+    note = (f"{lo} ps: {d_lo:.2f} +- {e_lo:.2f} kJ/mol; "
+            f"{hi} ps: {d_hi:.2f} +- {e_hi:.2f}; difference {gap:.2f} "
+            f"({gap / comb:.1f} sigma)")
+    if gap <= max(2.0, 2 * comb):
+        return "ok", (note + f" — {hi} ps buys nothing on a tier-C edge either; "
+                             f"dropping the complex leg to {lo} ps would cut "
+                             f"tier C's share of the campaign by about 4x")
+    return "FAIL", (note + f" — the heavy edges genuinely need the longer "
+                           f"switch; keep {hi} ps and keep paying for it")
+
+
+QUESTIONS = [
+    ("1 tier B/C switch length", q_tier_switch),
+    ("2 bridge water equilibration", q_water_equil),
+    ("3 openff230 runs at all", q_openff),
+    ("4 cycle closure", q_cycle),
+]
+
+
+def verdict() -> int:
+    print("\n" + "=" * 78)
+    print("PROTOCOL GATE — four questions that must be answered before the "
+          "parameters freeze")
+    print("=" * 78)
+    worst = "ok"
+    for name, fn in QUESTIONS:
+        v, note = fn()
+        if v == "FAIL" or (v == "pending" and worst != "FAIL"):
+            worst = v
+        print(f"\n  [{v:>7}]  {name}")
+        for line in (note[i:i + 68] for i in range(0, len(note), 68)):
+            print(f"            {line}")
+    print("\n" + "-" * 78)
+    if worst == "ok":
+        print("  All four answered and none contradicts the protocol. The "
+              "parameters can be\n  frozen and the queues filled.")
+    elif worst == "pending":
+        print("  Not all answered yet. Nothing should be committed to a queue "
+              "until they are.")
+    else:
+        print("  A question FAILED. Changing a parameter now costs only what "
+              "has been run so\n  far; changing it after the campaign costs the "
+              "campaign.")
+    print("-" * 78 + "\n")
+    return 0 if worst == "ok" else 1
+
+
+# ----------------------------------------------------------------- run ---
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", action="store_true")
+    ap.add_argument("--verdict", action="store_true")
+    ap.add_argument("--ntomp", type=int, default=2)
+    ap.add_argument("--reserve-cores", type=int, default=4)
+    ap.add_argument("--par", type=int, default=6)
+    opts = ap.parse_args()
+
+    if opts.verdict or not opts.run:
+        raise SystemExit(verdict())
+
+    def _term(signum, frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _term)
+
+    budget = ["--ntomp", str(opts.ntomp), "--reserve-cores",
+              str(opts.reserve_cores)]
+
+    try:
+        # Step 1 -- one charge bridge, gaff2. Answers question 2, and leaves an
+        # equilibration that step 4 reuses. --keep-raw because the housekeeping
+        # would otherwise delete the very eq*.trr the calibration needs.
+        print("\n### step 1/4: one charge bridge (question 2)", flush=True)
+        campaign(["--only", BRIDGE, "--ff", "gaff2", "--replicates", "1",
+                  "--limit", "1", "--keep-raw"], budget)
+
+        # Step 2 -- the triangle in gaff2. Three cheap tier-A edges.
+        print("\n### step 2/4: the triangle in gaff2 (question 4)", flush=True)
+        campaign(["--only", ",".join(TRIANGLE), "--ff", "gaff2",
+                  "--replicates", "1"], budget)
+
+        # Step 3 -- the same triangle in openff230. Answers question 3, and
+        # gives cycle closure a second, independent reading.
+        print("\n### step 3/4: the same triangle in openff230 "
+              "(questions 3 and 4)", flush=True)
+        campaign(["--only", ",".join(TRIANGLE), "--ff", "openff230",
+                  "--replicates", "1"], budget)
+
+        # Step 4 -- switch-length calibration on the tier-C bridge, reusing
+        # step 1's equilibration so only the switching stage differs.
+        print("\n### step 4/4: switch length on a tier-C edge (question 1)",
+              flush=True)
+        for ps in CAL_PS:
+            run([str(PY), "-u", str(SCRIPTS / "09c_calibrate_switch_length.py"),
+                 "--edge", BRIDGE, "--ff", "gaff2", "--leg", "complex",
+                 "--replicate", "1", "--switch-ps", str(ps),
+                 "--switches", "120", "--par", str(opts.par),
+                 "--ntomp", str(opts.ntomp)])
+    except KeyboardInterrupt as e:
+        print(f"\ngate stopped ({e}); every step resumes where it left off",
+              flush=True)
+        raise SystemExit(130)
+
+    raise SystemExit(verdict())
+
+
+if __name__ == "__main__":
+    main()

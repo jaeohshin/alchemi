@@ -45,9 +45,10 @@ _spec.loader.exec_module(_m)
 CAL_ROOT = ROOT / "outputs" / "pmx_runs" / "_calibration"
 
 
-def stage(edge: str, ff: str, leg: str, switch_ps: int) -> Path:
+def stage(edge: str, ff: str, leg: str, switch_ps: int,
+          replicate: int = 1) -> Path:
     """Build a calibration working dir that reuses the source leg's equilibration."""
-    src = ROOT / "outputs" / "pmx_runs" / edge / ff / leg
+    src = ROOT / "outputs" / "pmx_runs" / edge / ff / f"r{replicate}" / leg
     if not src.exists():
         raise SystemExit(f"{src} does not exist")
     for state in (0, 1):
@@ -55,8 +56,13 @@ def stage(edge: str, ff: str, leg: str, switch_ps: int) -> Path:
             raise SystemExit(
                 f"{src}/eq{state}.gro missing — the source equilibration did not "
                 f"finish, so its trajectory cannot be reused")
+        if not (src / f"eq{state}.trr").exists():
+            raise SystemExit(
+                f"{src}/eq{state}.trr missing — the run finished and 09g's "
+                f"housekeeping deleted the trajectory. Rerun that edge with "
+                f"--keep-raw, or run this calibration before the run is tidied.")
 
-    work = CAL_ROOT / f"{edge}_{ff}_{leg}_{switch_ps}ps"
+    work = CAL_ROOT / f"{edge}_{ff}_r{replicate}_{leg}_{switch_ps}ps"
     work.mkdir(parents=True, exist_ok=True)
     # symlink the inputs: the trajectories are ~67 MB each and are read-only here
     for name in ("topol.top", "index.ndx", "eq0.trr", "eq1.trr",
@@ -78,6 +84,8 @@ def main() -> None:
     ap.add_argument("--leg", default="complex", choices=("complex", "water"))
     ap.add_argument("--switch-ps", type=int, required=True)
     ap.add_argument("--switches", type=int, default=80)
+    ap.add_argument("--replicate", type=int, default=1,
+                    help="which replicate's equilibration to reuse (default 1)")
     ap.add_argument("--par", type=int, default=8)
     ap.add_argument("--ntomp", type=int, default=2)
     args = ap.parse_args()
@@ -86,8 +94,8 @@ def main() -> None:
         raise SystemExit("CUDA MPS is not running — "
                          "start it with: source scripts/00d_mps.sh start")
 
-    work = stage(args.edge, args.ff, args.leg, args.switch_ps)
-    print(f"calibration: {args.edge} [{args.ff}] {args.leg} leg "
+    work = stage(args.edge, args.ff, args.leg, args.switch_ps, args.replicate)
+    print(f"calibration: {args.edge} [{args.ff}] r{args.replicate} {args.leg} leg "
           f"@ {args.switch_ps} ps x {args.switches} switches", flush=True)
     print(f"  working dir: {work}", flush=True)
 
@@ -105,6 +113,7 @@ def main() -> None:
 
     summary = {k: v for k, v in res.items() if k != "raw"}
     summary.update({"edge": args.edge, "ff": args.ff, "leg": args.leg,
+                    "replicate": args.replicate,
                     "switch_ps": args.switch_ps, "n_switches": args.switches,
                     "wall_hours": round(wall, 3)})
     (work / "calibration.json").write_text(json.dumps(summary, indent=2))
