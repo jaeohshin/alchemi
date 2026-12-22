@@ -2,7 +2,7 @@
 #
 # Move work between this desktop and the ada cluster (ada.kias.re.kr).
 #
-#   scripts/09i_sync_ada.sh push     # send code and inputs to ada
+#   scripts/09i_sync_ada.sh push     # git push code and inputs to ada
 #   scripts/09i_sync_ada.sh pull     # bring per-edge verdicts back
 #   scripts/09i_sync_ada.sh status   # what ada holds, and its queue
 #   scripts/09i_sync_ada.sh verify   # confirm both sites run identical software
@@ -27,23 +27,30 @@ cd "$LOCAL"
 
 case "${1:-}" in
 push)
-    echo "== pushing code and inputs to ${HOST}:${REMOTE}"
-    ssh "$HOST" "mkdir -p ${REMOTE}/logs"
-    # Only the listed directories are sent, so the remote .local/ -- the ada
-    # GROMACS build and python env -- is never touched. No --delete anywhere:
-    # the remote holds run output this script must not remove.
-    DIRS=(scripts configs data/prepared outputs/network outputs/ligands_param)
-    # rsync will not create a nested destination path on its own (--mkpath is not
-    # in every build), so make the parents first in one round trip.
-    ssh "$HOST" "mkdir -p $(printf "${REMOTE}/%s " "${DIRS[@]}")"
-    for d in "${DIRS[@]}"; do
-        [[ -e "$d" ]] || { echo "   missing locally, skipped: $d"; continue; }
-        echo "   $d"
-        rsync -az --info=stats1 --exclude='__pycache__' \
-            "$d/" "$HOST:$REMOTE/$d/"
-    done
-    echo "== done. Remote tree:"
-    ssh "$HOST" "du -sh ${REMOTE}/* 2>/dev/null | sort -k2"
+    # Code and inputs travel by git, not rsync: ada is a real git remote with
+    # receive.denyCurrentBranch=updateInstead, so after a push its working tree
+    # IS the pushed commit. That makes site parity checkable by commit sha
+    # (Principle 3) instead of by trusting a file copy. Everything the runs need
+    # is tracked -- scripts, configs, data/prepared, outputs/network (the 216
+    # hybrids) and outputs/ligands_param -- so one push delivers all of it.
+    #
+    # GitHub cannot serve ada: the repository is private and ada has no
+    # credentials for it. Pushing desktop -> ada over ssh needs none.
+    if ! git -C "$LOCAL" remote get-url ada >/dev/null 2>&1; then
+        echo "== adding the ada remote"
+        git -C "$LOCAL" remote add ada "${HOST}:${REMOTE}"
+    fi
+    if [[ -n "$(git -C "$LOCAL" status --porcelain -- scripts configs data outputs/network outputs/ligands_param)" ]]; then
+        echo "!! commit your changes to scripts/configs/inputs first -- a push only"
+        echo "   carries commits, so uncommitted edits would leave the sites apart."
+        git -C "$LOCAL" status --short -- scripts configs data outputs/network outputs/ligands_param
+        exit 1
+    fi
+    echo "== pushing $(git -C "$LOCAL" rev-parse --short HEAD) to ${HOST}:${REMOTE}"
+    git -C "$LOCAL" push ada main
+    ssh "$HOST" "cd ${REMOTE} && command git log --oneline -1 && \
+        echo \"   tracked files: \$(command git ls-files | wc -l)\" && \
+        echo \"   working tree : \$(command git status --porcelain | wc -l) modified\""
     ;;
 pull)
     echo "== pulling per-edge verdicts from ${HOST}"

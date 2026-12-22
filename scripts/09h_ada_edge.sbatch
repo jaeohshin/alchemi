@@ -62,9 +62,11 @@ echo "    cores granted: ${CPUS} -> par=${PAR} x ntomp=${NTOMP}"
 echo "    GPU: ${CUDA_VISIBLE_DEVICES:-unset}"
 nvidia-smi --query-gpu=index,name,memory.used --format=csv,noheader || true
 
-module load cuda/12.9.1
-export PATH="${ROOT}/.local/gromacs-2025.6/bin:${PATH}"
-PY="${ROOT}/.local/alchemi_env/bin/python"
+# One place decides the toolchain, on both sites (Principle 3). It also pins
+# CUDA 12.9 explicitly, which a bare `module load` does not achieve here.
+ALCHEMI_QUIET=1 source scripts/00f_env.sh
+alchemi_versions
+PY="${ALCHEMI_ENV}/bin/python"
 
 # CUDA MPS, without which concurrent switches only time-slice the GPU (measured:
 # 3.09x on the switching stage with it, 1.26x without). The pipe directory is
