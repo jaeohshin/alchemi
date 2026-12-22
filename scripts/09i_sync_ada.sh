@@ -87,6 +87,11 @@ print('   pmx %s  numpy %s  scipy %s  python %s' % (pmx.__version__, \
 numpy.__version__, scipy.__version__, sys.version.split()[0]))"
     awk '{print "   estimators.py sha256 " $1}' \
         <(sha256sum .local/alchemi_env/lib/python3.11/site-packages/pmx/estimators.py)
+    # The force fields grompp resolves #include against. Installing pmx does
+    # not put these where grompp looks, and a site without them cannot read a
+    # single topology this project writes -- which is how ada failed 32 edges
+    # in under two minutes before any of them computed a step.
+    bash scripts/00e_install_mutff.sh --check | sed 's/^/ /' || true
     echo "== ${HOST}"
     ssh "$HOST" "R=${REMOTE}; \
         \$R/.local/gromacs-2025.6/bin/gmx --version 2>/dev/null \
@@ -94,7 +99,8 @@ numpy.__version__, scipy.__version__, sys.version.split()[0]))"
         \$R/.local/alchemi_env/bin/python -c \"import pmx,numpy,scipy,sys; \
 print('   pmx %s  numpy %s  scipy %s  python %s' % (pmx.__version__, numpy.__version__, scipy.__version__, sys.version.split()[0]))\"; \
         sha256sum \$R/.local/alchemi_env/lib/python3.11/site-packages/pmx/estimators.py \
-            | awk '{print \"   estimators.py sha256 \" \$1}'"
+            | awk '{print \"   estimators.py sha256 \" \$1}'; \
+        cd \$R && bash scripts/00e_install_mutff.sh --check | sed 's/^/ /' || true"
     echo "== note: SIMD differs by design (Zen 5 AVX_512 vs Zen 3 AVX2_256)."
     echo "   Everything else above must match, estimators.py hash included."
     ;;
