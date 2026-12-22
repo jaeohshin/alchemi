@@ -1,0 +1,444 @@
+#!/usr/bin/env python
+"""
+09g — The campaign queue: run the whole network unattended, and survive.
+
+This replaces the ad-hoc bash loop that drove the pilot edges. 648 runs
+(108 edges x 2 force fields x 3 replicates) cannot be driven by a shell loop
+in a terminal, for four reasons that each cost real time when they bite:
+
+  - a reboot, a killed terminal or a power cut takes the loop with it, and
+    nothing on disk says how far it got;
+  - one broken edge either stops everything behind it or is retried forever;
+  - two sites (desktop and ada) racing on the same edge waste a GPU-day each;
+  - the raw trajectories are ~1 GB per equilibration, and nothing deletes
+    them.
+
+What is deliberately NOT in the state file: progress. Whether a run is done
+is answered by its edge_summary.json, on disk, every time -- the same source
+the README status block reads. A queue that kept its own idea of "done" could
+disagree with the files, and then one of the two would be a lie. The state
+file holds only what the files cannot say: how many times a run has failed,
+what the error was, and which site holds the lock.
+
+    # one pass: take runs until none are left, then exit
+    .local/alchemi_env/bin/python scripts/09g_campaign.py --run
+
+    # what would be taken next, and why
+    .local/alchemi_env/bin/python scripts/09g_campaign.py --list
+    .local/alchemi_env/bin/python scripts/09g_campaign.py --status
+
+Ordering is replicate-major: every edge at replicate 1 before any edge gets a
+replicate 2. A complete network at n=1 closes all 54 cycles and can be
+submitted; a third of the network at n=3 cannot. Within a replicate, cheap
+tiers go first, so results accumulate early.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+RUN_ROOT = ROOT / "outputs" / "pmx_runs"
+PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
+STATE = RUN_ROOT / "campaign_state.json"
+PY = Path(sys.executable)
+
+FFS = ("gaff2", "openff230")
+N_REPLICATES = 3
+TIER_ORDER = {"A_standard": 0, "B_extended": 1, "C_heavy": 2}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def load_state() -> dict:
+    if STATE.exists():
+        try:
+            return json.loads(STATE.read_text())
+        except json.JSONDecodeError:
+            bad = STATE.with_suffix(".json.corrupt")
+            STATE.replace(bad)
+            print(f"state file was unreadable, moved to {bad}", file=sys.stderr)
+    return {"attempts": {}}
+
+
+def save_state(state: dict) -> None:
+    # Written through a temp file in the same directory: a crash mid-write
+    # must not leave a half-written state file, because the retry counts in
+    # it are the only thing standing between a broken edge and an infinite
+    # loop over it.
+    tmp = STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.replace(STATE)
+
+
+def plan_rows() -> list[dict]:
+    with PLAN.open() as fh:
+        return list(csv.DictReader(fh))
+
+
+def run_dir(edge: str, ff: str, rep: int) -> Path:
+    return RUN_ROOT / edge / ff / f"r{rep}"
+
+
+def is_done(edge: str, ff: str, rep: int) -> bool:
+    return (run_dir(edge, ff, rep) / "edge_summary.json").exists()
+
+
+# ---------------------------------------------------------------- locking ---
+# A lock is a directory, because mkdir is atomic on every filesystem this
+# project touches, including the gpfs mount shared between ada's nodes. The
+# pid inside it is only meaningful on the host that wrote it; a lock from
+# another host is left alone unless it is older than --steal-after, since
+# there is no way from here to ask that host whether its process is alive.
+
+def lock_path(edge: str, ff: str, rep: int) -> Path:
+    return run_dir(edge, ff, rep) / ".lock"
+
+
+def read_lock(p: Path) -> dict | None:
+    f = p / "owner.json"
+    try:
+        return json.loads(f.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def lock_state(edge: str, ff: str, rep: int, steal_after_h: float) -> tuple[str, dict | None]:
+    """free / held / stale — and the owner record when there is one."""
+    p = lock_path(edge, ff, rep)
+    if not p.exists():
+        return "free", None
+    owner = read_lock(p)
+    if owner is None:
+        return "stale", None
+    if owner.get("host") == socket.gethostname():
+        return ("held" if pid_alive(int(owner.get("pid", -1))) else "stale"), owner
+    try:
+        age_h = (time.time() - p.stat().st_mtime) / 3600
+    except OSError:
+        return "stale", owner
+    return ("stale" if age_h > steal_after_h else "held"), owner
+
+
+def take_lock(edge: str, ff: str, rep: int, site: str, steal_after_h: float) -> bool:
+    p = lock_path(edge, ff, rep)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    state, owner = lock_state(edge, ff, rep, steal_after_h)
+    if state == "held":
+        return False
+    if state == "stale":
+        who = (f"{owner.get('site')} pid {owner.get('pid')}"
+               if owner else "an unreadable lock")
+        print(f"    stealing a stale lock from {who}")
+        for f in p.glob("*"):
+            f.unlink(missing_ok=True)
+        p.rmdir()
+    try:
+        p.mkdir()
+    except FileExistsError:
+        return False          # another process got there first
+    (p / "owner.json").write_text(json.dumps(
+        {"host": socket.gethostname(), "site": site, "pid": os.getpid(),
+         "taken": now()}, indent=2))
+    return True
+
+
+def drop_lock(edge: str, ff: str, rep: int) -> None:
+    p = lock_path(edge, ff, rep)
+    if p.exists():
+        for f in p.glob("*"):
+            f.unlink(missing_ok=True)
+        try:
+            p.rmdir()
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------------ queue ---
+
+def queue(rows: list[dict], state: dict, max_failures: int,
+          steal_after_h: float, ff_filter: str | None,
+          reps: tuple[int, ...], only: set[str] | None = None) -> list[dict]:
+    out = []
+    for rep in reps:
+        batch = []
+        for row in rows:
+            edge, tier = row["edge_id"], row["tier"]
+            if only and edge not in only:
+                continue
+            for ff in FFS:
+                if ff_filter and ff != ff_filter:
+                    continue
+                key = f"{edge}:{ff}:r{rep}"
+                if is_done(edge, ff, rep):
+                    continue
+                att = state["attempts"].get(key, {})
+                if att.get("failures", 0) >= max_failures:
+                    continue
+                lk, owner = lock_state(edge, ff, rep, steal_after_h)
+                if lk == "held":
+                    continue
+                batch.append({"edge": edge, "ff": ff, "replicate": rep,
+                              "tier": tier, "key": key,
+                              "failures": att.get("failures", 0),
+                              "lock": lk})
+        batch.sort(key=lambda j: (TIER_ORDER.get(j["tier"], 9), j["edge"], j["ff"]))
+        out += batch
+    return out
+
+
+# ------------------------------------------------------------ housekeeping ---
+# Kept, because the work values are the measurement and must stay re-analysable
+# without re-running anything: switch*/dhdl*.xvg, results.txt, the summaries,
+# every mdp and topology. Deleted, because they are reproducible from those and
+# cost ~1 GB per equilibration: the equilibrium trajectories, the extracted
+# frames, and the per-switch mdrun leftovers.
+TIDY_GLOBS = ("eq?.trr", "eq?.xtc", "frames?/*", "switch??/s*.tpr",
+              "switch??/s*.trr", "switch??/s*.edr", "switch??/s*.log",
+              "switch??/s*.cpt", "switch??/s*.gro", "switch??/s*.xtc")
+
+
+def tidy(edge: str, ff: str, rep: int, dry: bool = False) -> int:
+    """Delete reproducible bulk from a finished run. Returns bytes freed."""
+    base = run_dir(edge, ff, rep)
+    if not (base / "edge_summary.json").exists():
+        return 0                      # never tidy a run that is not finished
+    freed = 0
+    for leg in ("complex", "water"):
+        d = base / leg
+        if not d.exists():
+            continue
+        for pat in TIDY_GLOBS:
+            for f in d.glob(pat):
+                if not f.is_file():
+                    continue
+                try:
+                    freed += f.stat().st_size
+                    if not dry:
+                        f.unlink()
+                except OSError:
+                    pass
+        if not dry:
+            for sub in list(d.glob("frames?")):
+                try:
+                    sub.rmdir()
+                except OSError:
+                    pass
+    return freed
+
+
+def human(n: float) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024:
+            return f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} PB"
+
+
+# -------------------------------------------------------------- execution ---
+
+def step(script: str, args: list[str], log) -> int:
+    cmd = [str(PY), "-u", str(SCRIPTS / script)] + args
+    log.write(f"\n$ {' '.join(cmd)}\n")
+    log.flush()
+    return subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+
+
+def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
+    edge, ff, rep = job["edge"], job["ff"], job["replicate"]
+    if not take_lock(edge, ff, rep, opts.site, opts.steal_after):
+        print(f"  {job['key']}: locked by another worker, skipping")
+        return False
+
+    logdir = ROOT / "logs" / "campaign"
+    logdir.mkdir(parents=True, exist_ok=True)
+    logfile = logdir / f"{edge}_{ff}_r{rep}.log"
+    common = ["--edge", edge, "--ff", ff, "--replicate", str(rep)]
+    t0 = time.time()
+    print(f"  {job['key']} [{job['tier']}] starting — log {logfile}", flush=True)
+
+    try:
+        with logfile.open("a") as log:
+            log.write(f"\n===== {now()} on {opts.site} "
+                      f"(attempt {job['failures'] + 1}) =====\n")
+            rc = step("09a_setup_pmx_edge.py", common, log)
+            if rc == 0:
+                rc = step("09b_run_pmx_edge.py", common + opts.run_args, log)
+            if rc == 0:
+                # Diagnostics must not be able to fail the run: they report on
+                # a result that already exists.
+                step("09e_check_finite_size.py", common, log)
+                step("09j_aggregate_replicates.py",
+                     ["--edge", edge, "--ff", ff], log)
+    finally:
+        drop_lock(edge, ff, rep)
+
+    mins = (time.time() - t0) / 60
+    att = state["attempts"].setdefault(job["key"], {"failures": 0})
+    att["last_site"] = opts.site
+    att["last_time"] = now()
+    if rc == 0 and is_done(edge, ff, rep):
+        att["failures"] = 0
+        att.pop("last_error", None)
+        freed = 0 if opts.keep_raw else tidy(edge, ff, rep)
+        save_state(state)
+        print(f"  {job['key']}: done in {mins:.0f} min"
+              + (f", {human(freed)} of raw data cleared" if freed else ""),
+              flush=True)
+        return True
+
+    att["failures"] = att.get("failures", 0) + 1
+    att["last_error"] = (f"exit {rc}" if rc else
+                         "exited 0 but wrote no edge_summary.json")
+    save_state(state)
+    print(f"  {job['key']}: FAILED ({att['last_error']}) after {mins:.0f} min "
+          f"— failure {att['failures']}/{opts.max_failures}; see {logfile}",
+          flush=True)
+    return False
+
+
+# ------------------------------------------------------------------- main ---
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", action="store_true",
+                    help="take runs until the queue is empty, then exit")
+    ap.add_argument("--list", action="store_true", help="show the queue")
+    ap.add_argument("--status", action="store_true",
+                    help="counts, failures and live locks")
+    ap.add_argument("--tidy-all", action="store_true",
+                    help="clear reproducible bulk from every finished run")
+    ap.add_argument("--reset", metavar="KEY",
+                    help="clear the failure count for one key, or 'all'")
+    ap.add_argument("--ff", choices=FFS, help="restrict to one force field")
+    ap.add_argument("--only", metavar="EDGES",
+                    help="restrict to these edges: a comma-separated list, or "
+                         "a file with one edge_id per line. Use it to put a "
+                         "specific set in front of the tier order -- the four "
+                         "charge bridges, say, which are the riskiest edges in "
+                         "the network and worth seeing early.")
+    ap.add_argument("--replicates", default=",".join(str(i) for i in
+                                                     range(1, N_REPLICATES + 1)),
+                    help="comma-separated replicates to work through, in order")
+    ap.add_argument("--limit", type=int, help="stop after this many runs")
+    ap.add_argument("--max-failures", type=int, default=2,
+                    help="give up on a run after this many failures (default 2)")
+    ap.add_argument("--steal-after", type=float, default=36.0, metavar="H",
+                    help="treat another host's lock as stale after H hours "
+                         "(default 36, above the 24 h SLURM limit)")
+    ap.add_argument("--site", default=os.environ.get("ALCHEMI_SITE")
+                    or socket.gethostname())
+    ap.add_argument("--keep-raw", action="store_true",
+                    help="do not delete trajectories after a run finishes")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="with --tidy-all, report what would be freed")
+    ap.add_argument("run_args", nargs="*",
+                    help="extra arguments passed straight to 09b, after --; "
+                         "e.g. -- --ntomp 2 --reserve-cores 4")
+    opts = ap.parse_args()
+
+    reps = tuple(int(x) for x in opts.replicates.split(",") if x.strip())
+    only = None
+    if opts.only:
+        f = Path(opts.only)
+        only = set((f.read_text() if f.exists() else opts.only)
+                   .replace(",", "\n").split())
+        known = {r["edge_id"] for r in plan_rows()}
+        unknown = only - known
+        if unknown:
+            raise SystemExit("not in the production plan: "
+                             + ", ".join(sorted(unknown)))
+    rows = plan_rows()
+    state = load_state()
+
+    if opts.reset:
+        if opts.reset == "all":
+            state["attempts"] = {}
+        else:
+            state["attempts"].pop(opts.reset, None)
+        save_state(state)
+        print(f"failure count cleared: {opts.reset}")
+        return
+
+    if opts.tidy_all:
+        total = 0
+        for row in rows:
+            for ff in FFS:
+                for rep in reps:
+                    total += tidy(row["edge_id"], ff, rep, dry=opts.dry_run)
+        verb = "would free" if opts.dry_run else "freed"
+        print(f"{verb} {human(total)}")
+        return
+
+    q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
+              only)
+
+    if opts.status or (not opts.run and not opts.list):
+        scope = [r for r in rows if not only or r["edge_id"] in only]
+        ffs = (opts.ff,) if opts.ff else FFS
+        done = sum(is_done(r["edge_id"], ff, rep)
+                   for r in scope for ff in ffs for rep in reps)
+        total = len(scope) * len(ffs) * len(reps)
+        held = [(f"{r['edge_id']}:{ff}:r{rep}",
+                 read_lock(lock_path(r["edge_id"], ff, rep)))
+                for r in scope for ff in ffs for rep in reps
+                if lock_state(r["edge_id"], ff, rep, opts.steal_after)[0] == "held"]
+        gave_up = {k: v for k, v in state["attempts"].items()
+                   if v.get("failures", 0) >= opts.max_failures}
+        print(f"site {opts.site}")
+        print(f"done      {done}/{total}")
+        print(f"queued    {len(q)}")
+        print(f"running   {len(held)}")
+        for k, owner in held:
+            print(f"    {k}  ({(owner or {}).get('site', '?')}, "
+                  f"since {(owner or {}).get('taken', '?')})")
+        print(f"given up  {len(gave_up)}")
+        for k, v in sorted(gave_up.items()):
+            print(f"    {k}  {v.get('failures')}x  {v.get('last_error')}")
+        if gave_up:
+            print("    clear one with --reset <key> once the cause is fixed")
+        return
+
+    if opts.list:
+        print(f"{len(q)} run(s) queued; first 20:")
+        for j in q[:20]:
+            note = f"  [{j['failures']} prior failure(s)]" if j["failures"] else ""
+            print(f"    {j['key']:<48} {j['tier']}{note}")
+        return
+
+    print(f"campaign on {opts.site}: {len(q)} run(s) queued", flush=True)
+    taken = 0
+    for job in q:
+        if opts.limit and taken >= opts.limit:
+            print(f"--limit {opts.limit} reached")
+            break
+        if is_done(job["edge"], job["ff"], job["replicate"]):
+            continue              # finished by the other site while we worked
+        run_one(job, state, opts)
+        taken += 1
+    print(f"campaign pass finished: {taken} run(s) attempted", flush=True)
+
+
+if __name__ == "__main__":
+    main()
