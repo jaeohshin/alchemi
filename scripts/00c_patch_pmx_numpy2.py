@@ -2,6 +2,24 @@
 """
 00c — Patch pmx for NumPy 2.x compatibility (idempotent).
 
+RUN THIS AFTER EVERY pmx (RE)INSTALL. pmx is pinned, on every machine this
+project runs on, to deGrootLab/pmx `develop` at commit 60e98f707 (899 commits,
+2026-11-13). Install it with:
+
+    pip install --no-deps --no-build-isolation <clone at 60e98f707>
+
+then run this script. Keep the two sites identical: the desktop and the ada
+cluster produce one combined dataset, and "which code computed this" has to have
+a single answer for a blind submission. The pin matters more than it looks --
+0dd5f0a9c ("correctly perturb pairs for openff") changes hybrid topology
+generation. It happens to be a no-op here, because none of this project's 110
+input or 216 hybrid topologies carry explicit 1-4 pair parameters, but that was
+established by inspection, not by assumption.
+
+Note that pmx's versioneer reports different strings for identical code
+depending on how it was installed (`2.1` without git metadata, an untagged
+git-describe string with it), so trust the commit sha, not pip's version.
+
 `pmx.estimators.BAR.calc_dg` ends with `float(dg)` where `dg` is the shape-(1,)
 array returned by `scipy.optimize.fmin`. NumPy 2 removed the implicit conversion
 of size-1 non-0-d arrays to Python scalars, so BAR — the estimator we actually

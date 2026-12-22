@@ -29,7 +29,11 @@ push)
     # Only the listed directories are sent, so the remote .local/ -- the ada
     # GROMACS build and python env -- is never touched. No --delete anywhere:
     # the remote holds run output this script must not remove.
-    for d in scripts configs data/prepared outputs/network outputs/ligands_param; do
+    DIRS=(scripts configs data/prepared outputs/network outputs/ligands_param)
+    # rsync will not create a nested destination path on its own (--mkpath is not
+    # in every build), so make the parents first in one round trip.
+    ssh "$HOST" "mkdir -p $(printf "${REMOTE}/%s " "${DIRS[@]}")"
+    for d in "${DIRS[@]}"; do
         [[ -e "$d" ]] || { echo "   missing locally, skipped: $d"; continue; }
         echo "   $d"
         rsync -az --info=stats1 --exclude='__pycache__' \
