@@ -1,0 +1,29 @@
+{
+  "BAR": {
+    "dG_kJ": 4.87,
+    "err_kJ": 0.73
+  },
+  "CGI": {
+    "dG_kJ": 5.53,
+    "err_kJ": 0.68
+  },
+  "JARZ": {
+    "dG_kJ": 3.4,
+    "err_kJ": 1.71
+  },
+  "BAR_convergence": 0.26,
+  "BAR_convergence_err": 0.13,
+  "work_fwd_mean_kJ": 25.3,
+  "work_fwd_std_kJ": 10.95,
+  "work_rev_mean_kJ": -4.85,
+  "work_rev_std_kJ": 4.65,
+  "work_std_ratio": 2.355,
+  "hysteresis_kJ": 30.15,
+  "ks_ok": 2,
+  "edge": "A_023__A_050",
+  "ff": "gaff2",
+  "leg": "complex",
+  "switch_ps": 200,
+  "n_switches": 80,
+  "wall_hours": 0.713
+}

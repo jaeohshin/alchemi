@@ -1,0 +1,57 @@
+{
+  "edge_id": "A_052__A_052_q2",
+  "ff": "gaff2",
+  "tier": "C_heavy",
+  "is_charge_bridge": 1,
+  "n_switches": 120,
+  "switch_ps": 200,
+  "equil_ns": 12.0,
+  "legs": {
+    "complex": {
+      "BAR": {
+        "dG_kJ": 448.74,
+        "err_kJ": 1.39
+      },
+      "CGI": {
+        "dG_kJ": 451.45,
+        "err_kJ": 1.81
+      },
+      "JARZ": {
+        "dG_kJ": 448.3,
+        "err_kJ": 3.03
+      },
+      "BAR_convergence": -0.08,
+      "ks_ok": 0,
+      "wall_hours": 1.718,
+      "n_switches": 120
+    },
+    "water": {
+      "BAR": {
+        "dG_kJ": 456.89,
+        "err_kJ": 1.95
+      },
+      "CGI": {
+        "dG_kJ": 462.09,
+        "err_kJ": 3.44
+      },
+      "JARZ": {
+        "dG_kJ": 456.36,
+        "err_kJ": 2.97
+      },
+      "BAR_convergence": 0.05,
+      "ks_ok": 1,
+      "wall_hours": 0.899,
+      "n_switches": 120
+    }
+  },
+  "total_wall_hours": 2.617,
+  "ddG_BAR_kJ": -8.15,
+  "ddG_BAR_kcal": -1.948,
+  "ddG_BAR_err_kcal": 0.572,
+  "ddG_CGI_kJ": -10.64,
+  "ddG_CGI_kcal": -2.543,
+  "ddG_CGI_err_kcal": 0.929,
+  "ddG_JARZ_kJ": -8.06,
+  "ddG_JARZ_kcal": -1.926,
+  "ddG_JARZ_err_kcal": 1.014
+}

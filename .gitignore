@@ -50,3 +50,13 @@ outputs/pmx_runs/**/*.mdp
 # pmx analyse writes these work-integral dumps into the working directory
 integA.dat
 integB.dat
+
+# pmx production runs: 3.3 GB of trajectories, tpr files and switch logs, next to
+# ~70 KB of verdicts. Keep only the verdicts -- they are what the README status
+# block and the downstream cinnabar MLE are built from, so the dashboard can be
+# regenerated from a fresh clone.
+outputs/pmx_runs/**
+!outputs/pmx_runs/**/
+!outputs/pmx_runs/**/edge_summary.json
+!outputs/pmx_runs/**/results.txt
+!outputs/pmx_runs/**/calibration.json
