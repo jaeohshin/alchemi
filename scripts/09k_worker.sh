@@ -16,6 +16,21 @@
 # They cannot collide: 09g locks each run with an atomic mkdir, and a lock
 # records the host and pid that hold it.
 #
+# ACROSS SITES the lock is no help -- the desktop writes to /data and ada to
+# /gpfs, so neither sees the other's locks, and ada's first worker duly took a
+# run the desktop was 40 minutes into. Each worker therefore gets a shard, and
+# the three in use are:
+#
+#   desktop    ALCHEMI_SHARD=0/3
+#   ada gpu 0  ALCHEMI_SHARD=1/3
+#   ada gpu 1  ALCHEMI_SHARD=2/3
+#
+# Shard membership is a hash of the run key, so every machine computes the same
+# answer and a restart cannot reshuffle it. Add a fourth GPU and the shard
+# count changes for everyone: stop all the workers, then restart them as i/4.
+# Runs already finished stay finished -- the queue reads that from disk -- so
+# resharding costs nothing but the restart.
+#
 # Why the charge bridges go first: they are the four edges carrying a net
 # charge change, handled with a co-alchemical ion, and the only ones whose
 # correctness is not yet settled -- the water leg of A_052__A_052_q2 showed a
@@ -40,6 +55,9 @@ ALCHEMI_QUIET=1 source scripts/00f_env.sh
 PY="${ALCHEMI_ENV}/bin/python"
 mkdir -p logs
 
+SHARD=()
+[[ -n "${ALCHEMI_SHARD:-}" ]] && SHARD=(--shard "${ALCHEMI_SHARD}")
+
 NTOMP="${ALCHEMI_NTOMP:-2}"
 BUDGET=()
 if [[ "${ALCHEMI_SITE:-}" == "desktop" && -z "${ALCHEMI_WORKER_CORES:-}" ]]; then
@@ -53,27 +71,38 @@ fi
 # switches only time-slice the GPU (measured: 3.09x with, 1.26x without), and
 # without a per-GPU pipe directory the second worker would attach to the first
 # worker's daemon and so to the first GPU.
+#
+# The index is applied TWICE, and not with the same value, which is the trap
+# here. The daemon is started with the physical index, so it serves that one
+# GPU. Its clients then see only the server's devices, renumbered from zero --
+# so a client that also asks for CUDA_VISIBLE_DEVICES=1 finds no GPU at all
+# and mdrun stops with "Cannot run short-ranged nonbonded interactions on a
+# GPU because no GPU is detected". Measured on ada: daemon started with 1,
+# client with 1 -> no GPU; client with 0 -> "1 compatible GPU".
 GPU_TAG="all"
 if [[ -n "${ALCHEMI_GPU:-}" ]]; then
-    export CUDA_VISIBLE_DEVICES="${ALCHEMI_GPU}"
     export MPS_ROOT="${HOME}/.cache/alchemi-mps-gpu${ALCHEMI_GPU}"
     GPU_TAG="${ALCHEMI_GPU}"
+    CUDA_VISIBLE_DEVICES="${ALCHEMI_GPU}" source scripts/00d_mps.sh start
+    export CUDA_VISIBLE_DEVICES=0
+else
+    source scripts/00d_mps.sh start
 fi
-source scripts/00d_mps.sh start
 
 echo "=== worker on ${ALCHEMI_SITE:-$(hostname)} gpu ${GPU_TAG} starting $(date -Is)"
-echo "    ntomp ${NTOMP}, budget: ${BUDGET[*]}"
+echo "    ntomp ${NTOMP}, budget: ${BUDGET[*]}, shard: ${ALCHEMI_SHARD:-all}"
 alchemi_versions
 
 BRIDGES=$(awk -F, '$8==1 {printf "%s,", $1}' outputs/network/production_plan.csv \
           | sed 's/,$//')
 
 echo "=== pass 1: the four charge bridges"
-$PY -u scripts/09g_campaign.py --run --only "$BRIDGES" \
+$PY -u scripts/09g_campaign.py --run --only "$BRIDGES" "${SHARD[@]}" \
     -- --ntomp "$NTOMP" "${BUDGET[@]}"
 
 echo "=== pass 2: the rest of the network"
-$PY -u scripts/09g_campaign.py --run -- --ntomp "$NTOMP" "${BUDGET[@]}"
+$PY -u scripts/09g_campaign.py --run "${SHARD[@]}" \
+    -- --ntomp "$NTOMP" "${BUDGET[@]}"
 
 $PY scripts/10_status.py
 echo "=== worker finished $(date -Is)"

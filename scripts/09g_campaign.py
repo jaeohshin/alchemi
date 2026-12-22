@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import signal
@@ -102,6 +103,13 @@ def is_done(edge: str, ff: str, rep: int) -> bool:
 # pid inside it is only meaningful on the host that wrote it; a lock from
 # another host is left alone unless it is older than --steal-after, since
 # there is no way from here to ask that host whether its process is alive.
+#
+# WHAT THIS LOCK CANNOT DO: coordinate the desktop with ada. The lock lives in
+# the run's own directory, and the two sites have separate filesystems -- /data
+# here, /gpfs there -- so neither can see the other's locks. Proved by doing
+# it: ada's first worker took A_018__A_035:gaff2:r1 while the desktop was 40
+# minutes into that exact run. Across sites the work is divided by --shard,
+# below, and the lock is what keeps two workers on the SAME filesystem apart.
 
 def lock_path(edge: str, ff: str, rep: int) -> Path:
     return run_dir(edge, ff, rep) / ".lock"
@@ -178,9 +186,21 @@ def drop_lock(edge: str, ff: str, rep: int) -> None:
 
 # ------------------------------------------------------------------ queue ---
 
+def shard_of(key: str, n: int) -> int:
+    """Which worker owns this run, out of n.
+
+    Hashed rather than striped by position, so the three shards get a mix of
+    tiers instead of one worker inheriting every heavy edge. sha256 because
+    Python's hash() is salted per process and would reshard on every restart,
+    sending two workers at the same run.
+    """
+    return int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big") % n
+
+
 def queue(rows: list[dict], state: dict, max_failures: int,
           steal_after_h: float, ff_filter: str | None,
-          reps: tuple[int, ...], only: set[str] | None = None) -> list[dict]:
+          reps: tuple[int, ...], only: set[str] | None = None,
+          shard: tuple[int, int] | None = None) -> list[dict]:
     out = []
     for rep in reps:
         batch = []
@@ -192,6 +212,8 @@ def queue(rows: list[dict], state: dict, max_failures: int,
                 if ff_filter and ff != ff_filter:
                     continue
                 key = f"{edge}:{ff}:r{rep}"
+                if shard and shard_of(key, shard[1]) != shard[0]:
+                    continue
                 if is_done(edge, ff, rep):
                     continue
                 att = state["attempts"].get(key, {})
@@ -409,6 +431,13 @@ def main() -> None:
     ap.add_argument("--steal-after", type=float, default=36.0, metavar="H",
                     help="treat another host's lock as stale after H hours "
                          "(default 36, above the 24 h SLURM limit)")
+    ap.add_argument("--shard", metavar="I/N",
+                    help="take only the runs belonging to shard I of N "
+                         "(0-based). This is how the desktop and ada are kept "
+                         "off each other's work: their filesystems are "
+                         "separate, so the directory locks cannot see across "
+                         "sites. Ownership is by hash of the run key, so it is "
+                         "the same on every machine and across restarts.")
     ap.add_argument("--site", default=os.environ.get("ALCHEMI_SITE")
                     or socket.gethostname())
     ap.add_argument("--keep-raw", action="store_true",
@@ -433,6 +462,15 @@ def main() -> None:
         signal.signal(sig, _term)
 
     reps = tuple(int(x) for x in opts.replicates.split(",") if x.strip())
+    shard = None
+    if opts.shard:
+        try:
+            i, n = (int(x) for x in opts.shard.split("/"))
+        except ValueError:
+            raise SystemExit("--shard takes I/N, e.g. 0/3")
+        if not 0 <= i < n:
+            raise SystemExit(f"--shard {opts.shard}: I must be 0 <= I < N")
+        shard = (i, n)
     only = None
     if opts.only:
         f = Path(opts.only)
@@ -466,7 +504,7 @@ def main() -> None:
         return
 
     q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
-              only)
+              only, shard)
 
     if opts.status or (not opts.run and not opts.list):
         scope = [r for r in rows if not only or r["edge_id"] in only]
@@ -480,7 +518,8 @@ def main() -> None:
                 if lock_state(r["edge_id"], ff, rep, opts.steal_after)[0] == "held"]
         gave_up = {k: v for k, v in state["attempts"].items()
                    if v.get("failures", 0) >= opts.max_failures}
-        print(f"site {opts.site}")
+        print(f"site {opts.site}"
+              + (f"  shard {shard[0]}/{shard[1]}" if shard else ""))
         print(f"done      {done}/{total}")
         print(f"queued    {len(q)}")
         print(f"running   {len(held)}")
@@ -501,7 +540,9 @@ def main() -> None:
             print(f"    {j['key']:<48} {j['tier']}{note}")
         return
 
-    print(f"campaign on {opts.site}: {len(q)} run(s) queued", flush=True)
+    print(f"campaign on {opts.site}"
+          + (f" shard {shard[0]}/{shard[1]}" if shard else "")
+          + f": {len(q)} run(s) queued", flush=True)
     taken = 0
     try:
         for job in q:
