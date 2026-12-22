@@ -1,6 +1,6 @@
 # Operating principles and protocol conformance
 
-Six standing rules for this project, and a conformance table against the
+Seven standing rules for this project, and a conformance table against the
 protocol this method was validated with. Written 2026-12-22.
 
 ---
@@ -215,6 +215,59 @@ the fix cosmetic:
 - `cycle()` called the remedy and returned `True` regardless. A remedy that
   refused to choose would have been recorded as a STOP in the report and then
   silently carried on. The verdict now propagates.
+
+---
+
+## Principle 7 — A pass/fail criterion must be one that passing data can pass
+
+Found 2026-12-23, by testing the gate's own thresholds against synthetic data
+that is correct by construction.
+
+The gate asked whether each leg's BAR Conv sat within 3σ of **zero**. Zero is
+not that statistic's null. Drawing Crooks-consistent Gaussian work through
+pmx's own `BAR` class, at ΔG = 5 kJ/mol and n = 80, Conv tracks the
+dissipation and not the convergence:
+
+| W_diss (kJ/mol) | 2 | 5 | 18.8 | 30 | 61.6 |
+|---|---|---|---|---|---|
+| Conv, perfect data | +0.001 | +0.016 | +0.064 | +0.222 | +0.990 |
+
+Our charge bridge's water leg dissipates 123 kJ/mol. A null drawn at its own
+dissipation and n = 120 gives **Conv = +0.977 ± 0.107**, against a criterion
+of 0.50. That leg could not pass however well it was equilibrated — and its
+measured +0.63 was *better* than the ideal. The gate was guaranteed to fail
+it, and then to spend GPU time on a remedy for a failure that was an artifact
+of the test.
+
+> Before a threshold is allowed to stop work, generate data that is correct by
+> construction and check that it passes. It costs minutes and no GPU.
+
+Against a null drawn at each leg's own observed widths the readings invert and
+become useful: the tier-A complex leg's +0.22 sits −0.1σ from its null, fully
+explained by its distribution shape, while the bridge water leg's +0.63 sits
++4.5σ from its own.
+
+And the correction has its own limit, which the same discipline caught. The
+Gaussian null is only a null where the work is Gaussian: on the four legs on
+disk the residual flags **exactly** the two that fail pmx's KS test and clears
+**exactly** the two that pass it. Applied to non-Gaussian work it measures
+non-Gaussianity and reports it as a convergence failure — the same class of
+error, one level up. So it returns no verdict unless both directions passed
+KS.
+
+### Thresholds in this repo not yet put through this test
+
+Listed so they are not mistaken for audited. Each is a number that can stop
+work and none has been checked against data that should pass it:
+
+- cycle closure vs 1.0 kcal/mol — **no uncertainty is propagated onto the
+  closure value at all**, so its false-positive rate is unknown
+- 09m drift: `>3σ AND >0.5 of width` — the two clauses may not be independent
+  at n = 80–120, in which case the AND adds nothing
+- 09m halves at 4σ, ANDed with a slope-derived quantity
+- 09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`
+- 09l switch-length equivalence, `gap <= max(2.0, 2×combined)`, where the two
+  measurements share their equilibration and are therefore not independent
 
 ---
 
