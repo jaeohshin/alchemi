@@ -284,10 +284,14 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
         raise SystemExit(f"{work} not set up — run 09a_setup_pmx_edge.py first")
     n_frames = int(plan["n_switches"])
     eq_ns = float(plan["equil_ns"])
-    # The complex leg dissipates more than the water leg -- in the tier-A pilot its
-    # forward work distribution was 2.2x wider than the reverse (12.31 vs 5.63
-    # kJ/mol) while the water leg was symmetric -- so it gets the longer switches.
-    # Slower switching reduces the dissipated work and narrows that asymmetry.
+    # Per-leg switch length. The complex leg's forward work distribution is 2.2x
+    # wider than its reverse (12.31 vs 5.63 kJ/mol) while the water leg is
+    # symmetric (1.14), but the 09c calibration showed that a 4x longer switch
+    # does NOT narrow that ratio (2.19 / 2.11 / 2.35 at 50 / 100 / 200 ps) even
+    # though it does cut the dissipation (37.5 -> 30.1 kJ/mol). The asymmetry is
+    # a property of the end-state ensembles -- growing a group into a tight
+    # pocket samples a far wider range of steric cost than deleting one does --
+    # not of the switching rate, so the override is left at parity by default.
     key = f"switch_ps_{leg}"
     switch_ps = int(plan[key]) if plan.get(key) else int(plan["switch_ps"])
 
@@ -315,6 +319,69 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
           f"BAR dG = {res.get('BAR', {}).get('dG_kJ', float('nan')):.2f} kJ/mol",
           flush=True)
     return res
+
+
+def assess(summary: dict, results: dict) -> dict:
+    """Decide which estimator this edge's dG may be read from, and why.
+
+    The work distributions of the complex leg are asymmetric by construction
+    (see run_leg). BAR tolerates that: it assumes only the Crooks relation, and
+    needs overlap rather than equal widths. The Gaussian estimators do not --
+    they subtract sigma^2/2kT, a correction that for the tier-A complex leg is
+    30.6 kJ/mol against a mean forward work of 29.86, so a 10% error in the
+    width moves dG by 6 kJ/mol. When the KS test rejects Gaussianity that
+    correction is being applied to a distribution it does not describe, and CGI
+    becomes unusable -- in the charge-bridge pilot JARZ_Gauss then disagreed
+    with itself by 400 kJ/mol between directions (249.81 fwd vs 652.60 rev)
+    while BAR and the bare Jarzynski average agreed to 0.44 kJ/mol.
+
+    So asymmetry alone is not a defect. It turns into one only if it signals
+    that an end-state ensemble is under-sampled, because then BAR is biased as
+    well -- and that shows up as a non-zero BAR Conv, not as a width ratio.
+    These flags separate the two.
+    """
+    flags: list[str] = []
+    gaussian_ok = True
+    for leg, res in results.items():
+        # pmx prints one "KS-Test Ok" per direction, so 2 means both are Gaussian
+        if res.get("ks_ok", 0) < 2:
+            gaussian_ok = False
+            flags.append(f"{leg}: work distributions fail the KS Gaussianity test "
+                         f"({res.get('ks_ok', 0)}/2 directions Ok)")
+        ratio = res.get("work_std_ratio")
+        if ratio is not None and not 0.5 <= ratio <= 2.0:
+            flags.append(f"{leg}: forward/reverse work widths differ by "
+                         f"{ratio:.2f}x — expected for the complex leg, "
+                         f"harmless to BAR, fatal to CGI")
+        # BAR Conv is the Hahn & Then measure: zero is ideal. A value far from
+        # zero means the two directions do not reconcile, i.e. genuine
+        # under-sampling of an end state, which no estimator choice can repair.
+        conv = res.get("BAR_convergence")
+        conv_err = res.get("BAR_convergence_err") or 0.0
+        if conv is not None and abs(conv) > max(0.5, 3 * conv_err):
+            flags.append(f"{leg}: BAR Conv = {conv:+.2f} is far from zero — "
+                         f"end-state sampling is suspect; lengthen equil_ns "
+                         f"rather than switch_ps")
+    # Do the estimators agree? Disagreement beyond the BAR error bar is the
+    # practical symptom of a broken Gaussian assumption.
+    bar = summary.get("ddG_BAR_kcal")
+    bar_err = summary.get("ddG_BAR_err_kcal") or 0.0
+    spread = {}
+    if bar is not None:
+        for est in ("CGI", "JARZ"):
+            other = summary.get(f"ddG_{est}_kcal")
+            if other is not None:
+                spread[est] = round(other - bar, 3)
+        worst = max((abs(v) for v in spread.values()), default=0.0)
+        if worst > max(2 * bar_err, 0.5):
+            flags.append(f"estimators disagree by up to {worst:.2f} kcal/mol "
+                         f"(BAR err {bar_err:.2f}) — trust BAR")
+    return {
+        "primary_estimator": "BAR",
+        "gaussian_estimators_usable": gaussian_ok,
+        "estimator_offset_from_BAR_kcal": spread,
+        "flags": flags,
+    }
 
 
 def main() -> None:
@@ -394,6 +461,8 @@ def main() -> None:
             summary[f"ddG_{est}_kcal"] = round(ddg_kj / 4.184, 3)
             summary[f"ddG_{est}_err_kcal"] = round(err_kj / 4.184, 3)
 
+    summary["qc"] = assess(summary, results)
+
     out = RUN_ROOT / args.edge / args.ff / "edge_summary.json"
     out.write_text(json.dumps(summary, indent=2))
     print(f"\n{'=' * 64}")
@@ -401,9 +470,14 @@ def main() -> None:
     if "ddG_BAR_kcal" in summary:
         print(f"  ddG (BAR)  = {summary['ddG_BAR_kcal']:+.3f} "
               f"+- {summary['ddG_BAR_err_kcal']:.3f} kcal/mol")
+    qc = summary["qc"]
+    tag = "" if qc["gaussian_estimators_usable"] else "  [Gaussian assumption rejected]"
     for est in ("CGI", "JARZ"):
         if f"ddG_{est}_kcal" in summary:
-            print(f"  ddG ({est}) = {summary[f'ddG_{est}_kcal']:+.3f} kcal/mol")
+            print(f"  ddG ({est}) = {summary[f'ddG_{est}_kcal']:+.3f} kcal/mol{tag}")
+    print(f"  primary estimator: {qc['primary_estimator']}")
+    for flag in qc["flags"]:
+        print(f"  ! {flag}")
     print(f"  wrote {out.relative_to(ROOT)}")
 
 
