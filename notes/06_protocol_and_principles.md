@@ -66,15 +66,30 @@ equilibration interrupted at 116.2 ps resumed to exactly 26 frames at a uniform
 ## Principle 3 — The two sites run identical software, and an edge can move between them mid-flight
 
 Sites: this desktop (`/data/work/alchemi`, Ryzen 9 9950X, 1× RTX 4090) and the
-ada cluster (`ada.kias.re.kr`, `/gpfs/jaeohshin/work/alchemi`, EPYC 7543,
-RTX 4090 × 2 on the login node plus 20 more under SLURM).
+ada cluster (`ada.kias.re.kr`, `/gpfs/jaeohshin/work/alchemi`, EPYC 7543, 16
+RTX 4090s on `ada-001`–`003` plus 6 RTX 6000s on `ada-004`, all under SLURM).
+
+**Work on ada goes through SLURM.** The login node has two idle 4090s and they
+are not ours to take. Running there also measures badly: equilibration managed
+20 ps/min against the desktop's 230 — 11.5× slower, because the node caps at
+3.74 GHz and is shared with everyone's interactive work. Submit with
+`09h_ada_edge.sbatch`, which drives the same campaign queue as a desktop
+worker.
+
+**Division of work:** the desktop runs replicate 1, ada runs replicates 2 and
+3. Not a hash split, because ada's availability is not ours to predict — all 22
+cluster GPUs are allocated and ~74 jobs are queued ahead of us at equal
+priority. If not one ada task ever runs, replicate 1 still completes here, all
+54 cycles still close, and there is something to submit. A hash split would
+scatter holes through every replicate and finish nothing.
 
 | component | pinned to | checked by |
 |---|---|---|
 | GROMACS | 2025.6, CUDA 12.9, `sm_89` | `gmx --version` |
 | pmx | deGrootLab/pmx `develop` @ **60e98f707** | commit sha, not pip's version string |
 | Python | 3.11.18; numpy 2.4.6, scipy 1.17.1 | `09i_sync_ada.sh verify` |
-| mdp / scripts | whatever `09i push` last sent | `rsync --checksum` |
+| mdp / scripts | whatever `09i push` last sent | git commit, `09i push` refuses a dirty tree |
+| pmx mutation force fields | `amber14sbmut.ff` in GROMACS's `top/` | `00e_install_mutff.sh --check`, run by `09i verify` |
 
 **pip's version string is not the identity.** pmx's versioneer reports `2.1`
 without git metadata and an untagged git-describe string with it, for the same
