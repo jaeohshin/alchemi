@@ -270,7 +270,7 @@ def write_co_ion_restraint(work: Path) -> None:
 
 
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
-              box_d: float | None = None) -> Path:
+              box_d: float | None = None, coion_restraint: bool = False) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
     is_bridge = int(edge["is_charge_bridge"])
@@ -366,7 +366,7 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
     run_gmx(["make_ndx", "-f", "solv_ions.gro", "-o", "index.ndx"], cwd=work,
             stdin_text=ndx_cmd)
 
-    if is_bridge and leg == "complex":
+    if is_bridge and leg == "complex" and coion_restraint:
         write_co_ion_restraint(work)
 
     # ---- energy minimisation (also the first real test that the topology is sane) ----
@@ -391,6 +391,14 @@ def main() -> None:
     ap.add_argument("--ff", default="gaff2", choices=("gaff2", "openff230"))
     ap.add_argument("--leg", choices=("complex", "water"), action="append")
     ap.add_argument("--force", action="store_true", help="rebuild if the directory exists")
+    ap.add_argument("--coion-restraint", action="store_true",
+                    help="restrain the co-alchemical ion away from the protein. "
+                         "OFF by default: measured on this system the bias it "
+                         "removes is only -0.15 kJ/mol against a -8.15 kJ/mol "
+                         "signal, because the protein's NET charge is -1 (chains "
+                         "-6 and +5 nearly cancel) and 0.15 M salt screens the "
+                         "rest. Worth enabling for a strongly net-charged "
+                         "receptor or at low ionic strength.")
     ap.add_argument("--box-d", type=float, default=None,
                     help="solvent buffer in nm passed to editconf -d; default "
                          "1.0 complex / 1.2 water, widened to 1.3 / 1.4 for "
@@ -406,7 +414,8 @@ def main() -> None:
     print(f"edge {args.edge} [{args.ff}]  qA={edge['qA']} qB={edge['qB']}  "
           f"charge_bridge={edge['is_charge_bridge']}")
     for leg in legs:
-        setup_leg(edge, args.ff, leg, args.force, args.box_d)
+        setup_leg(edge, args.ff, leg, args.force, args.box_d,
+                  args.coion_restraint)
 
 
 if __name__ == "__main__":
