@@ -370,9 +370,18 @@ def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
 
 
 def analyse(work: Path, fwd: list[Path], rev: list[Path]) -> dict:
+    # -oA/-oB write one line per transition: the dhdl file and its integrated
+    # work. Costs nothing, and without them the per-transition work values are
+    # thrown away -- which forecloses the diagnostics Baumann et al. 2021 put
+    # first, above all the trend of work against transition index. Frames are
+    # extracted in time order and dhdl<i> indexes that order, so the index IS
+    # simulation time: a drift along it means the end state was still relaxing
+    # when the switches were launched, and no amount of extra switches fixes
+    # that. See 09m_work_diagnostics.py.
     out = run([str(PMX), "analyse",
                "-fA", *[str(p) for p in fwd], "-fB", *[str(p) for p in rev],
-               "-o", "results.txt", "-w", "wplot.png", "-b", "1000", "-t", "298.15"],
+               "-o", "results.txt", "-w", "wplot.png", "-b", "1000", "-t", "298.15",
+               "-oA", "work_fwd.dat", "-oB", "work_rev.dat"],
               cwd=work)
     (work / "analyse.stdout").write_text(out)
     text = (work / "results.txt").read_text()
