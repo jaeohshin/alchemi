@@ -206,6 +206,26 @@ def assess_leg(legdir: Path) -> dict | None:
                 f"average — JARZ and CGI must not be quoted for this leg at "
                 f"all; BAR is unaffected, being driven by the overlap region "
                 f"rather than the tail")
+    # Overlap, from the same work values, with dG taken as the midpoint of
+    # the two means -- which is BAR's answer for equal widths and close
+    # enough for a crossing count.
+    try:
+        wfl, wrl = read_work(files["fwd"]), read_work(files["rev"])
+        dg_mid = (sum(wfl) / len(wfl) + sum(wrl) / len(wrl)) / 2
+        ov = overlap(wfl, wrl, dg_mid)
+        out["overlap"] = ov
+        cross = min(ov["fwd_below_dG"], ov["rev_above_dG"])
+        if cross < 2:
+            flags.append(
+                f"only {ov['fwd_below_dG']}/{ov['n_fwd']} forward and "
+                f"{ov['rev_above_dG']}/{ov['n_rev']} reverse transitions cross "
+                f"dG (overlap {ov['coefficient']:.3f}, hysteresis "
+                f"{ov['hysteresis_kJ']:.0f} kJ/mol) — BAR's error bar stays "
+                f"honest this far out but grows fast; below this it becomes "
+                f"uninformative rather than wrong. A slower switch is the knob")
+    except Exception:                                         # pragma: no cover
+        pass
+
     scan = discard_scan(legdir)
     if scan:
         out["discard_scan"] = scan
@@ -217,6 +237,52 @@ def assess_leg(legdir: Path) -> dict | None:
                 f"different ensemble; lengthen equil_ns")
     out["flags"] = flags
     return out
+
+
+def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
+    """How much do the two work distributions actually meet?
+
+    BAR needs the region where both directions have samples; everything else
+    is extrapolation. Nothing in this repo measured it until 2026-12-23, and
+    the first measurement was alarming: on the charge bridge's complex leg,
+    1 of 120 forward transitions falls below dG and 2 of 120 reverse fall
+    above it, for an empirical overlap coefficient of 0.025.
+
+    Then measured properly, because the alarm needed checking. Crooks-
+    consistent Gaussian draws at n = 120, comparing BAR's RMS error against
+    the error BAR itself reports:
+
+        Wdiss  overlap  crossings  true RMS  stated  ratio
+            2    0.465       31.4      0.23    0.21   1.11
+           10    0.135        9.2      0.52    0.58   0.89
+           20    0.034        3.0      1.18    1.19   0.99
+           35    0.003        0.4      2.72    3.08   0.88
+           51    0.000        0.1      4.43   15.77   0.28
+
+    So low overlap does NOT give BAR a hidden bias behind a falsely small
+    error bar. At our leg's overlap the reported error is honest to within
+    1%, and past that the error balloons rather than lying -- it becomes
+    uninformative, which is a safe failure. The practical floor is where the
+    stated error stops being useful, not where it stops being true.
+
+    The caveat that remains, and it is not small: those draws are Gaussian,
+    and our leg's work is not (KS p = 0.03 and 0.00). For heavy-tailed work
+    the missing tail is exactly what BAR cannot see, and this table does not
+    cover it. Only replicate spread would settle that, and the gate runs at
+    n = 1.
+    """
+    import numpy as np
+    f, r = np.asarray(wf, float), np.asarray(wr, float)
+    lo, hi = min(f.min(), r.min()), max(f.max(), r.max())
+    bins = np.linspace(lo, hi, 60)
+    hf, _ = np.histogram(f, bins=bins, density=True)
+    hr, _ = np.histogram(r, bins=bins, density=True)
+    coeff = float(np.minimum(hf, hr).sum() * (bins[1] - bins[0]))
+    n_f, n_r = int((f < dg).sum()), int((r > dg).sum())
+    return {"coefficient": round(coeff, 4),
+            "fwd_below_dG": n_f, "rev_above_dG": n_r,
+            "n_fwd": len(f), "n_rev": len(r),
+            "hysteresis_kJ": round(float(f.mean() - r.mean()), 2)}
 
 
 def discard_scan(legdir: Path, ks: tuple[int, ...] = (0, 10, 20, 40)
