@@ -1,6 +1,6 @@
 # Operating principles and protocol conformance
 
-Four standing rules for this project, and a conformance table against the
+Five standing rules for this project, and a conformance table against the
 protocol this method was validated with. Written 2026-12-22.
 
 ---
@@ -112,6 +112,31 @@ reviewer.
 
 ---
 
+## Principle 5 — A parameter that is written down must be the parameter that runs
+
+Added 2026-12-22, the same day it was broken. The commit that brought the mdp
+templates to the reference values set `tau-t = 0.1` in both of them, and not
+one run ever saw it: `fix_tc` in 09b rewrites the `tau-t` line — it has to,
+because the complex leg couples two groups and so needs two values — and it
+was rewriting it to a hardcoded `0.5`. The templates said one thing, every
+simulation did another, and the conformance table in this very file said
+**match**.
+
+So conformance is now checked on the file grompp is about to read, not on the
+template and not in prose: `assert_protocol()` in 09b compares the generated
+mdp against the reference values for the cutoffs, the vdW switch and both
+coupling times, and a departure stops the run. The general rule it encodes:
+
+> Any value this project claims to use must be verified where it takes
+> effect. A setting that passes through a code path that can rewrite it is
+> not set until that rewrite has been checked.
+
+This is why Principle 4 asks for the reason and not only the result — but a
+recorded reason still does not prove the number reached the simulation. That
+takes an assertion.
+
+---
+
 ## Conformance table
 
 Reference = Gapsys 2020 unless noted.
@@ -134,7 +159,7 @@ Reference = Gapsys 2020 unless noted.
 | real-space cutoff | 1.1 nm | 1.1 nm | **match** (closed 2026-12-22) |
 | vdW treatment | switched smoothly 1.0 → 1.1 nm | `Potential-switch`, `rvdw-switch` 1.0, `rvdw` 1.1 | **match** (closed 2026-12-22) |
 | thermostat τ | 0.1 ps (v-rescale) | 0.1 ps (v-rescale) | **match** (closed 2026-12-22) |
-| **independent replicates** | **3** | 1 | **DEVIATION — cost-bound, see below** |
+| independent replicates | 3 | 3, from independently generated velocities | **match** (closed 2026-12-22) |
 | barostat | Parrinello–Rahman, τ = 5 ps | C-rescale, τ = 5 ps | **justified**: C-rescale is GROMACS 2025's recommended barostat and samples the correct ensemble, which Parrinello–Rahman does not during equilibration |
 | soft core | "a modified soft-core potential", values not stated | α 0.3, p 1, σ 0.25 | **cannot be compared** — the reference gives no values |
 | SIMD | not applicable | AVX_512 / AVX2_256 | **forced by hardware** |
@@ -144,19 +169,41 @@ Reference = Gapsys 2020 unless noted.
 
 All three sources ask for 3+ independent replicates, and Baumann 2021 makes
 replicate spread the *primary* convergence diagnostic, warning that bootstrap
-and analytical errors both underestimate the true uncertainty. We run one.
+and analytical errors both underestimate the true uncertainty — a bootstrap
+resamples work values drawn from one pair of end-state trajectories, so it
+cannot see sampling that never happened.
 
-At the measured rate this is arithmetic, not preference: 1 replicate × 2 force
-fields ≈ 12.7 days on one 4090; 3 replicates ≈ 38 days, against an intermediate
-deadline of 2027-01-15. It becomes affordable only with the ada GPUs. Until
-then the network's 54 cycles provide partial redundancy — they catch random
-per-edge error, though not bias common to several edges, which cancels inside a
-cycle and is invisible to cycle closure.
+The arithmetic that made this a deviation until 2026-12-22: 1 replicate × 2
+force fields ≈ 12.7 days on one 4090, 3 replicates ≈ 38 days, against an
+intermediate deadline of 2027-01-15. Three GPUs — one here, two on ada —
+bring 3 replicates back to ~12.7 days of wall clock, so it is now affordable
+and is the protocol.
+
+**A replicate is independent, not a repeat.** Each end state draws fresh
+Maxwell–Boltzmann velocities (`gen-vel = yes`, `continuation = no`, per-
+replicate `gen-seed` and `ld-seed`); repeats from the same velocities would
+only agree with each other and would say nothing about convergence. Seeds come
+from a sha256 of `edge|ff|leg|state|replicate|kind`, so a replicate is
+reproducible, and the seed it used is recorded in `eq<N>.params.json`.
+
+`09j_aggregate_replicates.py` reports the mean and the replicate SD, and
+compares that SD against the mean bootstrap error on purpose: when the spread
+exceeds twice the bootstrap error, the edge is sampling-limited rather than
+statistics-limited, and more switches will not help it. Per-leg diagnostics are
+carried up as the worst case over replicates, never averaged — a BAR Conv of
++0.6 in one run and −0.6 in another is two sampling problems, not a clean zero.
+
+The 54 cycles remain a second, independent check. The two see different things:
+cycle closure catches random per-edge error but is blind to bias shared by
+several edges in a cycle, which cancels inside it; replicate spread catches
+unconverged sampling in a single edge regardless of its neighbours.
 
 ### Closed on 2026-12-22
 
-Buffer, cutoff, vdW treatment and thermostat τ were all brought to the
-reference values before the bulk of the campaign started. By the corollary to
+Buffer, cutoff, vdW treatment, thermostat τ and the replicate count were all
+brought to the reference values before the bulk of the campaign started.
+Thermostat τ took two attempts: the first changed the templates only, and
+Principle 5 exists because of it. By the corollary to
 Principle 1 this invalidated the five edges already run under the old settings
 (`A_023__A_050` and the 4 charge bridges); their verdict files are kept under
 `outputs/pmx_runs/_superseded/preprotocol_20261222/` and the runs themselves
