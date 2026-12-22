@@ -202,6 +202,19 @@ buying almost nothing.
 > time on a coin flip — and reports success either way, because a rerun that
 > changes nothing still exits 0.
 
+One correction to how Principle 6 was first written, from a later reading of
+Baumann: **the work-versus-transition-index slope is not their diagnostic.**
+Their published list is replicate SD, the analytical BAR error as an overlap
+flag, bimodality and steps in the work series, work correlated against
+side-chain χ dihedrals, the fraction of switches reaching a target-state-like
+configuration, dG invariance to switch length at fixed cost, **dG invariance
+to the discard scan**, and binding-site water counts. The slope is a
+reasonable extrapolation of that method and it is ours, not theirs; the
+discard scan is theirs and is now implemented. The physical argument above —
+frames are extracted in time order, so the index is simulation time — stands
+on its own either way. (Not verified against the paper directly; recorded
+here as a correction to be checked, not as a settled citation.)
+
 Fixed by `09m.leg_drifts()`, which returns three answers, not two: drift,
 no drift, and **cannot tell**. The third is not the second. With no work
 values on disk the driver stops and says so, rather than defaulting to
@@ -275,9 +288,39 @@ work and none has been checked against data that should pass it:
   `sigma(closure) > 0.25`, because below that power the verdict "ok" means
   *not measured*, not *closes*, and saying otherwise would be the same
   mistake as the old tolerance in a new costume.
-- 09m drift: `>3σ AND >0.5 of width` — the two clauses may not be independent
-  at n = 80–120, in which case the AND adds nothing
-- 09m halves at 4σ, ANDed with a slope-derived quantity
+- ~~09m drift `>3σ AND >0.5 of width`, and halves at 4σ~~ — **audited and
+  replaced 2026-12-23.** Calibrated on pure noise, the 3σ clause needed
+  1.15 σ_W at n = 80 and 0.94 at n = 120, so it always bound before the width
+  clause and the AND added nothing — the two clauses measured the same thing
+  twice. The detection floor that left was **3.37 kcal/mol** of drift on the
+  tier-A complex leg and **7.03 kcal/mol** on the bridge water leg. Nothing
+  short of a catastrophe would have fired.
+
+  Now two clauses on genuinely different axes — resolved (2σ) and large
+  enough to matter (2 kJ/mol, half the scoring scale) — and each direction
+  reports `drift_floor_kJ`, the smallest drift it could have resolved. That
+  floor is what turns "no drift" into "cannot tell": on a leg with
+  σ_W = 12 kJ/mol and n = 80 the floor is ~9.6 kJ/mol, so silence there is
+  not evidence of a stationary end state, and `leg_drifts` now says so
+  instead of sending the remedy to the switch length.
+
+  Added alongside: **Baumann's discard scan**, recomputing dG after dropping
+  the leading 0/10/20/40 transitions. It resolves 0.34 kJ/mol on stationary
+  data where the slope's floor is 8–10, it says how much to discard rather
+  than only that something is wrong, and it catches what the other two
+  cannot. Measured on synthetic legs of 120 transitions:
+
+  | planted fault | slope | halves | discard scan |
+  |---|---|---|---|
+  | nothing | 0.9σ no | 1.1σ no | 0.33σ no |
+  | 20 bad frames at the start | 3.5σ **yes** | 1.8σ no | 7.3σ **yes** |
+  | 30 kJ/mol linear drift | yes | — | 6.7σ **yes** |
+  | excursion in the middle (50–70) | 0.9σ no | 1.1σ no | **2.5σ yes** |
+
+  The last row is the case worth the code: a trajectory that hops basins
+  mid-run has no slope and no first-half/second-half difference, and only a
+  test that asks what dG does can see it. Note it fires at 2.5σ — marginal,
+  not comfortable.
 - 09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`
 - 09l switch-length equivalence, `gap <= max(2.0, 2×combined)`, where the two
   measurements share their equilibration and are therefore not independent

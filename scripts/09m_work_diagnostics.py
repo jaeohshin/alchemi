@@ -57,6 +57,14 @@ PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
 
 RT = 8.314462618e-3 * 298.15        # kJ/mol at the simulation temperature
 
+# The smallest drift worth acting on, in kJ/mol. Set from what we are trying
+# to protect: 0.5 kcal/mol = 2.1 kJ/mol is half the scoring scale, and a drift
+# whose effect on one leg stays well inside that cannot move a ddG enough to
+# matter. Expressed in kJ/mol rather than in units of the work spread, because
+# a drift matters through its effect on the free energy, not through its size
+# relative to how wide the work distribution happens to be.
+DRIFT_FLOOR_KJ = 2.0
+
 
 def read_work(path: Path) -> list[float]:
     """Work values in transition order, from pmx's -oA/-oB output.
@@ -140,6 +148,11 @@ def diagnose_direction(w: list[float]) -> dict:
         "drift_err_kJ": round(drift_err, 2),
         "drift_sigma": round(abs(drift) / drift_err, 2) if drift_err else None,
         "drift_as_fraction_of_std": round(abs(drift) / sd, 2) if sd else None,
+        # The smallest total drift this leg could have resolved at 2 sigma.
+        # Reported because a "no drift" verdict is meaningless without it: on
+        # a leg with sigma_W = 12 kJ/mol and n = 80 the floor is ~9 kJ/mol, so
+        # silence there does not mean stationary, it means unable to tell.
+        "drift_floor_kJ": round(2 * drift_err, 2),
         "halves_diff_kJ": round(m2 - m1, 2),
         "halves_sigma": round(halves_sigma, 2),
         "jarz_top_term_weight": round(top, 3),
@@ -163,13 +176,25 @@ def assess_leg(legdir: Path) -> dict | None:
         # sits in: BAR integrates over that width, so a drift well inside it
         # changes nothing, while a drift comparable to it means the two halves
         # of the run sampled different ensembles.
-        if (r["drift_sigma"] or 0) > 3 and (r["drift_as_fraction_of_std"] or 0) > 0.5:
+        # Two clauses on genuinely different axes: is the drift resolved, and
+        # is it big enough to matter. The previous pair -- 3 sigma AND more
+        # than half the distribution width -- measured the same thing twice.
+        # Calibrated on pure noise, the 3-sigma clause needs 1.15 sigma_W at
+        # n = 80 and 0.94 at n = 120, so it always bound first and the width
+        # clause never fired alone. On the tier-A complex leg that put the
+        # detection floor at 3.4 kcal/mol of drift, which nothing short of a
+        # catastrophe reaches.
+        if (r["drift_sigma"] or 0) > 2 and abs(r["drift_kJ"]) > DRIFT_FLOOR_KJ:
             flags.append(
                 f"{d}: work drifts {r['drift_kJ']:+.1f} kJ/mol across the run "
-                f"({r['drift_sigma']:.1f} sigma, {r['drift_as_fraction_of_std']:.2f} "
-                f"of the distribution width) — the end state was still relaxing; "
-                f"lengthen equil_ns, not the switches")
-        if r["halves_sigma"] > 4 and (r["drift_as_fraction_of_std"] or 0) > 0.5:
+                f"({r['drift_sigma']:.1f} sigma, floor {r['drift_floor_kJ']:.1f} "
+                f"kJ/mol) — the end state was still relaxing; lengthen "
+                f"equil_ns, not the switches")
+        # OR-ed with the drift test, not AND-ed with a slope-derived number.
+        # The point of a halves test is to survive a non-monotonic drift, and
+        # gating it on drift_as_fraction_of_std -- a slope quantity -- silenced
+        # exactly the basin-hopping it exists to catch.
+        if r["halves_sigma"] > 2.5 and abs(r["halves_diff_kJ"]) > DRIFT_FLOOR_KJ:
             flags.append(
                 f"{d}: first and second halves differ by "
                 f"{r['halves_diff_kJ']:+.1f} kJ/mol ({r['halves_sigma']:.1f} sigma) "
@@ -181,7 +206,64 @@ def assess_leg(legdir: Path) -> dict | None:
                 f"average — JARZ and CGI must not be quoted for this leg at "
                 f"all; BAR is unaffected, being driven by the overlap region "
                 f"rather than the tail")
+    scan = discard_scan(legdir)
+    if scan:
+        out["discard_scan"] = scan
+        if scan["max_shift_sigma"] > 2 and scan["max_shift_kJ"] > DRIFT_FLOOR_KJ:
+            flags.append(
+                f"dG moves {scan['max_shift_kJ']:.2f} kJ/mol "
+                f"({scan['max_shift_sigma']:.1f} sigma) when the leading "
+                f"transitions are dropped — the early frames came from a "
+                f"different ensemble; lengthen equil_ns")
     out["flags"] = flags
+    return out
+
+
+def discard_scan(legdir: Path, ks: tuple[int, ...] = (0, 10, 20, 40)
+                 ) -> dict | None:
+    """Recompute dG after dropping the leading k transitions of each direction.
+
+    This is Baumann et al.'s actual end-state test, and it is stronger than any
+    slope through the work values for a simple reason: dG is estimated far more
+    precisely than a trend. On a leg with sigma_W = 12 kJ/mol and n = 80 the
+    slope can only resolve a drift of ~9 kJ/mol at 2 sigma -- 2.3 kcal/mol --
+    while BAR pins dG on the same data to about 1.3 kJ/mol.
+
+    Frames are extracted in time order, so dropping the leading k is dropping
+    the earliest equilibration time. If dG moves as k grows, those early frames
+    came from a different ensemble and the end state had not settled. If dG
+    sits still, the equilibration was long enough, whatever the slope says.
+
+    Baumann's own finding is why this is worth the arithmetic: as few as 17 of
+    160 transitions started from the wrong rotamer were enough to stop a leg
+    converging to the right answer, "since the tails of the distribution have a
+    large statistical weight". A handful of bad early frames is exactly what a
+    slope averages away and a discard scan exposes.
+    """
+    try:
+        from pmx.estimators import BAR
+    except Exception:                                         # pragma: no cover
+        return None
+    wf = read_work(legdir / "work_fwd.dat")
+    wr = read_work(legdir / "work_rev.dat")
+    if len(wf) < 40 or len(wr) < 40:
+        return None
+    out, base = {}, None
+    for k in ks:
+        if len(wf) - k < 20 or len(wr) - k < 20:
+            continue
+        b = BAR(wf[k:], wr[k:], T=298.15, nboots=0)
+        out[f"drop{k}"] = {"n": len(wf) - k, "dG_kJ": round(b.dg, 3),
+                           "err_kJ": round(b.err_boot if hasattr(b, "err_boot")
+                                           else b.err, 3)}
+        if k == 0:
+            base = b.dg
+    if base is None or len(out) < 2:
+        return None
+    moves = [v["dG_kJ"] - base for v in out.values()]
+    err0 = out["drop0"]["err_kJ"] or 1e-9
+    out["max_shift_kJ"] = round(max(abs(m) for m in moves), 3)
+    out["max_shift_sigma"] = round(out["max_shift_kJ"] / err0, 2)
     return out
 
 
@@ -280,18 +362,48 @@ def leg_drifts(res: dict | None) -> tuple[bool | None, str]:
     """
     if res is None:
         return None, "no work values on disk for this leg"
-    worst, why = 0.0, ""
+
+    # Prefer the discard scan when the raw work values are still there: it
+    # asks the question of dG directly and resolves far more than a slope.
+    scan = res.get("discard_scan")
+    if scan:
+        shift, sig = scan.get("max_shift_kJ"), scan.get("max_shift_sigma")
+        if shift is not None and sig is not None:
+            note = (f"dropping the leading transitions moves dG by "
+                    f"{shift:.2f} kJ/mol ({sig:.1f} sigma)")
+            if sig > 2 and shift > DRIFT_FLOOR_KJ:
+                return True, note
+            if shift <= DRIFT_FLOOR_KJ:
+                return False, note + " — the early frames change nothing"
+            return None, note + (" — resolved but below the floor, or large but "
+                                 "unresolved; cannot choose a knob on this")
+
+    # Fall back to the slope, with its detection floor stated. A floor above
+    # the drift that would matter means silence is uninformative, not clean --
+    # the difference between "no drift" and "cannot tell", which the first
+    # version of this function collapsed into "no drift" and then used to
+    # send the remedy to the switch length.
+    worst, why, floor = 0.0, "", 0.0
     for d in ("fwd", "rev"):
         r = res.get(d)
         if not r:
             continue
-        sig, frac = r.get("drift_sigma") or 0, r.get("drift_as_fraction_of_std") or 0
+        sig = r.get("drift_sigma") or 0
+        fl = r.get("drift_floor_kJ") or 0
+        floor = max(floor, fl)
         if sig > worst:
             worst, why = sig, (f"{d}: {r['drift_kJ']:+.1f} kJ/mol across the run, "
-                               f"{sig:.1f} sigma, {frac:.2f} of the width")
-        if sig > 3 and frac > 0.5:
+                               f"{sig:.1f} sigma, floor {fl:.1f} kJ/mol")
+        if sig > 2 and abs(r.get("drift_kJ") or 0) > DRIFT_FLOOR_KJ:
             return True, why
-    return False, (why or "no direction read") + " — inside the distribution width"
+    if not why:
+        return None, "no direction read"
+    if floor > DRIFT_FLOOR_KJ:
+        return None, (why + f" — no drift resolved, but this leg could hide up "
+                            f"to {floor:.1f} kJ/mol, above the {DRIFT_FLOOR_KJ} "
+                            f"kJ/mol that would matter. Not evidence of a "
+                            f"stationary end state")
+    return False, why + " — stationary to within what matters"
 
 
 def assess_run(edge: str, ff: str, rep: int) -> dict | None:
