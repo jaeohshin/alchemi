@@ -36,3 +36,17 @@ mdout.mdp
 outputs/network/hybrids/*/*/o1.pdb
 outputs/network/hybrids/*/*/o2.pdb
 outputs/network/hybrids/*/*/*.stdout
+
+# pmx production/pilot runs: keep the analysis products (results.txt,
+# edge_summary.json, wplot.png) and the topology, drop the bulk MD data.
+outputs/pmx_runs/**/frames*/
+outputs/pmx_runs/**/switch*/dhdl*.xvg
+outputs/pmx_runs/**/*.gro
+outputs/pmx_runs/**/*.pdb
+outputs/pmx_runs/**/*.xvg
+outputs/pmx_runs/**/*.stdout
+outputs/pmx_runs/**/*.mdp
+
+# pmx analyse writes these work-integral dumps into the working directory
+integA.dat
+integB.dat

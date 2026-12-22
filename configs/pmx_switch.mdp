@@ -1,0 +1,55 @@
+; pmx non-equilibrium switching: lambda is driven 0 -> 1 (or 1 -> 0) over the run.
+; delta-lambda = +/- 1/nsteps is substituted per direction by scripts/09b.
+; dH/dl is written every step so pmx can integrate the work of each transition.
+integrator              = md
+dt                      = 0.002
+nsteps                  = NSTEPS
+
+nstxout-compressed      = 0
+nstenergy               = 0
+nstlog                  = 0
+
+continuation            = yes
+constraint-algorithm    = lincs
+constraints             = h-bonds
+lincs-iter              = 1
+lincs-order             = 4
+
+cutoff-scheme           = Verlet
+nstlist                 = 20
+pbc                     = xyz
+
+coulombtype             = PME
+pme-order               = 4
+fourierspacing          = 0.12
+rcoulomb                = 1.0
+
+vdwtype                 = Cut-off
+vdw-modifier            = Potential-shift-Verlet
+rvdw                    = 1.0
+DispCorr                = EnerPres
+
+tcoupl                  = V-rescale
+tc-grps                 = TCGRPS
+tau-t                   = 0.5     0.5
+ref-t                   = 298.15  298.15
+
+pcoupl                  = C-rescale
+pcoupltype              = isotropic
+tau-p                   = 5.0
+ref-p                   = 1.0
+compressibility         = 4.5e-5
+refcoord-scaling        = com
+
+gen-vel                 = no
+
+; ---- alchemical ----
+free-energy             = yes
+init-lambda             = INITLAMBDA
+delta-lambda            = DELTALAMBDA
+sc-alpha                = 0.3
+sc-coul                 = yes
+sc-power                = 1
+sc-sigma                = 0.25
+nstdhdl                 = 1
+separate-dhdl-file      = yes

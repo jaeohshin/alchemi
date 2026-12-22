@@ -1,0 +1,267 @@
+#!/usr/bin/env python
+"""
+09a — Build the solvated complex and water legs for one pmx hybrid edge.
+
+For an edge built by 08c this assembles, per leg:
+    complex : receptor (Amber ff14SB) + hybrid ligand + TIP3P + 0.15 M NaCl
+    water   : hybrid ligand + TIP3P + 0.15 M NaCl
+then energy-minimises both. The output directories are what 09b runs.
+
+Charge bridges
+--------------
+Edges are oriented A -> B with qA <= qB, so on a bridge the ligand *gains* +1.
+Running that under PME against a neutralising background is an artifact, so one
+Na+ is co-alchemically discharged alongside it:
+
+    CoIon :  state A = Na+ (q = +1)   ->   state B = same LJ sphere, q = 0
+
+Total system charge is then conserved in both end states. The co-ion's own free
+energy does not need a separate correction because the *identical* transformation
+is present in both the complex and the water leg, so it cancels in the double
+difference dG(complex) - dG(water). Keeping the Na LJ parameters in state B (only
+the charge is annihilated) avoids opening a spurious cavity.
+
+Usage
+  python scripts/09a_setup_pmx_edge.py --edge A_023__A_050 --ff gaff2
+  python scripts/09a_setup_pmx_edge.py --edge A_052__A_052_q2 --ff gaff2
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GMX = ROOT / ".local" / "gromacs-2025.6" / "bin" / "gmx"
+REC_DIR = ROOT / "data" / "prepared" / "receptor_ff14sb"
+CFG_DIR = ROOT / "configs"
+NET_DIR = ROOT / "outputs" / "network"
+PARAM_DIR = ROOT / "outputs" / "ligands_param"
+RUN_ROOT = ROOT / "outputs" / "pmx_runs"
+
+CO_ION_ITP = """
+[ moleculetype ]
+; co-alchemical ion: Na+ in state A, neutral Na-sized LJ sphere in state B.
+; Charge-conserving partner for a ligand that gains +1 from A to B.
+; name  nrexcl
+CoIon   1
+
+[ atoms ]
+; nr  type resnr residue atom cgnr   charge      mass  typeB  chargeB     massB
+   1    Na     1      NA   NA    1  1.000000  22.98980     Na 0.000000  22.98980
+"""
+
+
+def run_gmx(args: list[str], cwd: Path, stdin_text: str | None = None) -> str:
+    env = os.environ.copy()
+    env.pop("GMXLIB", None)
+    res = subprocess.run(
+        [str(GMX)] + args, cwd=cwd, env=env, input=stdin_text, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"gmx {' '.join(args)} failed:\n{res.stdout[-3000:]}")
+    return res.stdout
+
+
+def merged_atomtypes(species_a: str, species_b: str, ff: str, hybrid_dir: Path) -> str:
+    """Union of both end-state ligand atomtypes plus the pmx dummy types.
+
+    merged.itp carries no [ atomtypes ] of its own and ffmerged.itp holds only the
+    DUM_* types, so the A and B ligand atomtypes must both be present and
+    de-duplicated by type name (they overlap heavily within a force field).
+    """
+    seen: set[str] = set()
+    lines: list[str] = ["[ atomtypes ]"]
+    sources = [
+        PARAM_DIR / species_a / ff / "lig_atomtypes.itp",
+        PARAM_DIR / species_b / ff / "lig_atomtypes.itp",
+        hybrid_dir / "ffmerged.itp",
+    ]
+    for src in sources:
+        for raw in src.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith(";") or line.startswith("["):
+                continue
+            name = line.split()[0]
+            if name in seen:
+                continue
+            seen.add(name)
+            lines.append(raw.rstrip())
+    return "\n".join(lines) + "\n"
+
+
+def merge_gro(rec_gro: Path, lig_gro: Path, out_gro: Path, title: str) -> None:
+    rec = rec_gro.read_text().splitlines()
+    lig = lig_gro.read_text().splitlines()
+    n_rec, n_lig = int(rec[1]), int(lig[1])
+    out = [title, f"{n_rec + n_lig:5d}", *rec[2:2 + n_rec], *lig[2:2 + n_lig], rec[2 + n_rec]]
+    out_gro.write_text("\n".join(out) + "\n")
+
+
+def count_molecule(top: Path, name: str) -> int:
+    in_mols = False
+    for raw in top.read_text().splitlines():
+        s = raw.split(";")[0].strip()
+        if s.startswith("["):
+            in_mols = s.replace(" ", "").startswith("[molecules]")
+            continue
+        if in_mols and s:
+            f = s.split()
+            if len(f) == 2 and f[0] == name:
+                return int(f[1])
+    return 0
+
+
+def split_off_co_ion(top: Path) -> None:
+    """Convert the last NA of the NA block into a separate CoIon molecule.
+
+    GROMACS requires [ molecules ] order to match the coordinate order, so the
+    co-ion entry is placed immediately after the (now shorter) NA block; the
+    atom it refers to is the last NA in the file, which is exactly where that
+    boundary falls.
+    """
+    lines = top.read_text().splitlines()
+    out: list[str] = []
+    in_mols = False
+    done = False
+    for raw in lines:
+        s = raw.split(";")[0].strip()
+        if s.startswith("["):
+            in_mols = s.replace(" ", "").startswith("[molecules]")
+            out.append(raw)
+            continue
+        f = s.split()
+        if in_mols and not done and len(f) == 2 and f[0] == "NA":
+            n = int(f[1])
+            if n < 1:
+                raise RuntimeError("no NA ions available for the co-alchemical ion")
+            if n - 1 > 0:
+                out.append(f"NA                  {n - 1}")
+            out.append("CoIon               1")
+            done = True
+            continue
+        out.append(raw)
+    if not done:
+        raise RuntimeError("no NA entry found in [ molecules ]; cannot place co-ion")
+    top.write_text("\n".join(out) + "\n")
+
+
+def setup_leg(edge: dict, ff: str, leg: str, force: bool) -> Path:
+    edge_id = edge["edge_id"]
+    a, b = edge["species_A"], edge["species_B"]
+    is_bridge = int(edge["is_charge_bridge"])
+    hybrid_dir = NET_DIR / "hybrids" / edge_id / ff
+    work = RUN_ROOT / edge_id / ff / leg
+
+    if work.exists():
+        if not force:
+            print(f"  [{leg}] exists, skipping (use --force to rebuild)")
+            return work
+        shutil.rmtree(work)
+    work.mkdir(parents=True, exist_ok=True)
+
+    # ---- topology pieces ----
+    (work / "lig_atomtypes.itp").write_text(merged_atomtypes(a, b, ff, hybrid_dir))
+    shutil.copy2(hybrid_dir / "merged.itp", work / "lig_hybrid.itp")
+    if is_bridge:
+        (work / "coion.itp").write_text(CO_ION_ITP)
+
+    includes = ['#include "amber14sbmut.ff/forcefield.itp"', '#include "lig_atomtypes.itp"']
+    mols = []
+    if leg == "complex":
+        for fn in ("topol_Protein_chain_A.itp", "topol_Protein_chain_B.itp",
+                   "posre_Protein_chain_A.itp", "posre_Protein_chain_B.itp"):
+            shutil.copy2(REC_DIR / fn, work / fn)
+        includes += ['#include "topol_Protein_chain_A.itp"',
+                     '#include "topol_Protein_chain_B.itp"']
+        mols += [("Protein_chain_A", 1), ("Protein_chain_B", 1)]
+    includes.append('#include "lig_hybrid.itp"')
+    mols.append(("LIG", 1))
+    if is_bridge:
+        includes.append('#include "coion.itp"')
+    includes += ['#include "amber14sbmut.ff/tip3p.itp"', '#include "amber14sbmut.ff/ions.itp"']
+
+    mol_lines = "\n".join(f"{n:<20}{c}" for n, c in mols)
+    (work / "topol.top").write_text(
+        f"; pmx hybrid edge {edge_id} ({ff}, {leg} leg)\n"
+        + "\n".join(includes)
+        + f"\n\n[ system ]\n{edge_id}_{ff}_{leg}\n\n[ molecules ]\n; Compound        #mols\n"
+        + mol_lines + "\n"
+    )
+
+    # ---- coordinates: mergedA.pdb is already in the pocket frame ----
+    run_gmx(["editconf", "-f", str(hybrid_dir / "mergedA.pdb"), "-o", "lig.gro"], cwd=work)
+    if leg == "complex":
+        merge_gro(REC_DIR / "receptor_ff14sb.gro", work / "lig.gro",
+                  work / "init.gro", f"DENV2 NS2B-NS3 + hybrid {edge_id}")
+        box = ["editconf", "-f", "init.gro", "-o", "boxed.gro", "-c", "-d", "1.0",
+               "-bt", "dodecahedron"]
+    else:
+        box = ["editconf", "-f", "lig.gro", "-o", "boxed.gro", "-c", "-d", "1.2",
+               "-bt", "dodecahedron"]
+    run_gmx(box, cwd=work)
+
+    run_gmx(["solvate", "-cp", "boxed.gro", "-cs", "spc216.gro", "-o", "solvated.gro",
+             "-p", "topol.top"], cwd=work)
+    run_gmx(["grompp", "-f", str(CFG_DIR / "ions.mdp"), "-c", "solvated.gro",
+             "-p", "topol.top", "-o", "ions.tpr", "-maxwarn", "2"], cwd=work)
+    run_gmx(["genion", "-s", "ions.tpr", "-o", "solv_ions.gro", "-p", "topol.top",
+             "-pname", "NA", "-nname", "CL", "-neutral", "-conc", "0.15"],
+            cwd=work, stdin_text="SOL\n")
+
+    if is_bridge:
+        n_na = count_molecule(work / "topol.top", "NA")
+        print(f"  [{leg}] charge bridge: {n_na} NA present, converting 1 -> CoIon")
+        split_off_co_ion(work / "topol.top")
+
+    # ---- index groups for temperature coupling ----
+    if leg == "complex":
+        ndx_cmd = '"Protein" | "LIG"\nq\n'
+    else:
+        ndx_cmd = 'q\n'
+    run_gmx(["make_ndx", "-f", "solv_ions.gro", "-o", "index.ndx"], cwd=work,
+            stdin_text=ndx_cmd)
+
+    # ---- energy minimisation (also the first real test that the topology is sane) ----
+    run_gmx(["grompp", "-f", str(CFG_DIR / "em.mdp"), "-c", "solv_ions.gro",
+             "-p", "topol.top", "-o", "em.tpr", "-maxwarn", "2"], cwd=work)
+    run_gmx(["mdrun", "-deffnm", "em", "-ntmpi", "1", "-ntomp", "8"], cwd=work)
+
+    epot = fmax = None
+    for line in (work / "em.log").read_text().splitlines():
+        if "Potential Energy" in line:
+            epot = line.split("=")[-1].strip()
+        if "Maximum force" in line:
+            fmax = line.split("=")[-1].strip().split()[0]
+    n_atoms = int((work / "em.gro").read_text().splitlines()[1])
+    print(f"  [{leg}] EM done: {n_atoms} atoms, Epot = {epot}, Fmax = {fmax}")
+    return work
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--edge", required=True)
+    ap.add_argument("--ff", default="gaff2", choices=("gaff2", "openff230"))
+    ap.add_argument("--leg", choices=("complex", "water"), action="append")
+    ap.add_argument("--force", action="store_true", help="rebuild if the directory exists")
+    args = ap.parse_args()
+
+    edges = {r["edge_id"]: r for r in csv.DictReader((NET_DIR / "edges.csv").open())}
+    if args.edge not in edges:
+        raise SystemExit(f"unknown edge {args.edge}")
+    edge = edges[args.edge]
+    legs = args.leg or ["complex", "water"]
+
+    print(f"edge {args.edge} [{args.ff}]  qA={edge['qA']} qB={edge['qB']}  "
+          f"charge_bridge={edge['is_charge_bridge']}")
+    for leg in legs:
+        setup_leg(edge, args.ff, leg, args.force)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,59 @@
+; pmx equilibrium sampling at a fixed alchemical end state (298.15 K, 1.0 bar).
+; init-lambda is substituted per state by scripts/09b (0 = state A, 1 = state B);
+; delta-lambda = 0 so this is plain MD on one end state of the hybrid topology.
+integrator              = md
+dt                      = 0.002
+nsteps                  = NSTEPS
+
+nstxout-compressed      = 0
+; full-precision frames WITH velocities: the switching runs start from these,
+; and .xtc stores no velocities. NSTFRAME is set so the run yields exactly the
+; number of starting snapshots the edge's sampling tier calls for.
+nstxout                 = NSTFRAME
+nstvout                 = NSTFRAME
+nstenergy               = 5000
+nstlog                  = 5000
+
+continuation            = yes
+constraint-algorithm    = lincs
+constraints             = h-bonds
+lincs-iter              = 1
+lincs-order             = 4
+
+cutoff-scheme           = Verlet
+nstlist                 = 20
+pbc                     = xyz
+
+coulombtype             = PME
+pme-order               = 4
+fourierspacing          = 0.12
+rcoulomb                = 1.0
+
+vdwtype                 = Cut-off
+vdw-modifier            = Potential-shift-Verlet
+rvdw                    = 1.0
+DispCorr                = EnerPres
+
+tcoupl                  = V-rescale
+tc-grps                 = TCGRPS
+tau-t                   = 0.5     0.5
+ref-t                   = 298.15  298.15
+
+pcoupl                  = C-rescale
+pcoupltype              = isotropic
+tau-p                   = 5.0
+ref-p                   = 1.0
+compressibility         = 4.5e-5
+refcoord-scaling        = com
+
+gen-vel                 = no
+
+; ---- alchemical ----
+free-energy             = yes
+init-lambda             = INITLAMBDA
+delta-lambda            = 0
+sc-alpha                = 0.3
+sc-coul                 = yes
+sc-power                = 1
+sc-sigma                = 0.25
+nstdhdl                 = 0
