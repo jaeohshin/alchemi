@@ -214,6 +214,56 @@ That is the **software** settled, and it is why both gpfs sites were moved onto
 the multi build: it makes ada and syntax bit-for-bit the same software, which is
 what this principle asks for and which the sm_89-only build cannot give.
 
+### The statistical half, answered 2026-12-23: no detectable site effect
+
+`A_002__A_020` [gaff2], the same edge with identical inputs and identical seeds,
+run on the desktop (RTX 4090, AVX_512, the desktop build) and on syntax (A10,
+AVX2_256, the multi build, `gmx_build_id c9a832a7b104`), with four further
+syntax replicates to supply the null:
+
+| run | ΔΔG BAR | err | wall |
+|---|---|---|---|
+| desktop r1 | −0.698 | 0.174 | 2.13 h |
+| syntax r1 | −0.332 | 0.160 | 2.57 h |
+| syntax r4 | −0.550 | 0.188 | 2.69 h |
+| syntax r5 | −0.906 | 0.170 | 2.73 h |
+| syntax r6 | −0.588 | 0.181 | 2.40 h |
+| syntax r7 | −0.657 | 0.152 | 2.74 h |
+
+No QC flags on any of the six. Syntax's own spread: mean −0.607, **SD 0.207**,
+SEM 0.093, range −0.906 to −0.332.
+
+**The desktop value sits 0.44 replicate SD from the syntax mean.** There is no
+site effect to see.
+
+**Why the control was the whole experiment.** The paired r1-against-r1
+comparison on its own reads **+0.366 ± 0.236 = 1.55 sigma** — marginal, and
+easy to write up as a possible site effect. The replicate spread shows it is
+nothing: syntax's five replicates span 0.574 kcal/mol by themselves, 1.6x that
+paired difference. A one-pair site comparison, which is what this would have
+been without r4-r7, has no usable null and should not be trusted in either
+direction.
+
+**A second result, free, and the project's first measurement of it: the
+reported error understates the run-to-run spread by about a fifth.** Replicate
+SD 0.207 against a mean reported BAR error of 0.170 on the same runs — a ratio
+of **1.22**. This is the quantity Baumann et al. 2021 say the bootstrap
+understates, and it had never been measured here on a tier-A edge. One edge,
+five replicates, so the ratio itself carries real uncertainty; it is a first
+number, not a correction factor to apply.
+
+**Third, a correction to this project's own capacity estimate.** The A10 was
+benchmarked at 143.4 ns/day against the desktop 4090's 254.7, i.e. 0.56x, and
+that number was used to size the campaign. Measured on whole edges it is far
+better: 2.63 h mean on syntax against 2.13 h on the desktop, a ratio of 1.23,
+so **about 0.81x of a desktop GPU per edge, not 0.56x**. The benchmark measured
+equilibration, which is GPU-bound; a whole edge is dominated by switching,
+where GROMACS computes the perturbed non-bonded forces on the CPU and syntax's
+64-core EPYC nodes compete better. Not a controlled hardware comparison -- the
+two sites ran at par=6 and par=5 respectively -- but it is the ratio that
+actually governs how long the campaign takes, and the old figure was
+pessimistic by 45%.
+
 **What this does NOT answer:** whether GPU architecture reaches ΔΔG. A
 single-point energy is not a free energy, and a 3e-6 relative perturbation of a
 total potential says nothing directly about a 0.17 kcal/mol edge error. That is a
