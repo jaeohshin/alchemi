@@ -1514,3 +1514,86 @@ The ddG consequence is the familiar one: **-1.135 +- 0.300** against
 **-1.989 +- 0.363**, which is **1.81 sigma** apart, with a replicate spread of
 0.60 against a mean reported error of 0.33 — a ratio of **1.8**, one more
 instance of section 5i's understatement.
+
+## 5q. Two diagnostics that did not have the margin to answer their question
+
+The CUDA fault blocking the tier-B cost measurement has now had two dedicated
+diagnostics, and the honest summary of both is that they ran too short to
+count.
+
+`cudabugC` (504974) ran `A_036__A_043`'s water `eq0.tpr` three ways with no MPS
+daemon: the multi-arch build ran clean, the sm_89 build failed for the known
+unrelated reason (an sm_89 binary cannot JIT down onto an A40's sm_86), and an
+all-CPU arm ran clean. `cudabugD` (505164) then added the control C lacked —
+the same GPU arm with 09h's MPS block verbatim — and ran clean twice. Read at
+face value that exonerates MPS, the build and the structure all at once, which
+should have been the first warning: a diagnostic that clears every suspect has
+usually not reached the crime.
+
+Both arms ran **4000 steps**. I had justified that length by reading the
+failing `eq0.log` and finding only `Step 0` in it, and concluding the run died
+at startup. That conclusion does not follow. The eq0 mdp has **`nstlog =
+5000`**, so step 0 is the only entry *any* run that died below step 5000 could
+possibly have written, whether it died at step 1 or step 4999. The log says the
+fault is somewhere under step 5000; it says nothing more precise than that. So
+the two diagnostics covered 4000 of the ~5000 steps in the window — most of it,
+and not past it. A fault at step 4200 is missed by both, by 200 steps, and
+reported as "clean".
+
+`cudabugE` (505217) is the same comparison with margin: **20000 steps**, which
+is ~61 s of mdrun at D's measured 12.15 s per 4000 steps, clearing the window
+four times over, under both MPS conditions and **twice each**. Twice each
+because production gave two *different* fault codes (717, then 700) on input
+that was byte-for-byte identical, so this fault is not deterministic and one
+clean pass is not evidence. Until E reports, MPS is **not** exonerated and
+nothing about 09h should change — and that change is the user's call regardless,
+since the daemon is a measured 3.09x on the switching stage.
+
+## 5r. The C1 water test, before its second replicate lands
+
+`A_018__A_035` r11 is in at **BAR +1.632 +- 0.759** (9.067 h); r12 is still
+running. The test is not judged here. Two things about its registered
+predictions have to go on the record *before* r12 lands, because both are
+problems with the predictions rather than with the result.
+
+**Prediction 1 cannot be scored as registered.** Its registered form is "with
+the water placed, 09s reports the site occupied in both end states for both
+replicates — no split", and the measurement it was registered against was
+trajectory-wide: r1 gave 120/151 frames in eq0 and 0/151 in eq1. Cluster runs
+tidy `eq*.trr`, and these were submitted without `--keep-raw`, so the
+trajectories are gone and only final frames survive. That is my error in
+submitting the test, not a property of the result.
+
+What the surviving final frames show, with `*` for occupied:
+
+```
+r11  eq0  C1: 1.62   C12: 1.48* C8: 4.70  C4: 2.14
+r11  eq1  C1: 6.49   C12: 1.10* C8: 5.34  C4: 2.16
+r12  eq0  C1: 1.38*  C12: 1.19* C8: 4.92  C4: 2.22
+r12  eq1  C1: 1.11*  C12: 1.31* C8: 4.85  C4: 2.33
+```
+
+r11 still shows the split — and note that its eq0 figure of 1.62 A is **0.02 A
+outside the 1.6 A cutoff**, which is exactly the distinction 09s's own comment
+says the data does not support, so eq0 should be read as occupied-or-near-enough
+and not as a second empty state. The split in r11 rests on **eq1 at 6.49 A**,
+which is past the 3.0 A absent line and is not a borderline call. r12's final
+frames show C1 occupied in both end states. So on a one-frame readout the two
+replicates disagree on the primary outcome, which is the weakest possible form
+of this measurement and the reason prediction 1 was registered over frames in
+the first place.
+
+**Prediction 2's bound is miscalibrated and is recalibrated here, not after the
+fact.** It reads `|ddG(water) - (-0.586)| < 0.4 kcal/mol`, taking -0.586 as "the
+no-water value" from r1 alone and 0.4 from `A_002__A_020`'s tier-A replicate SD
+of 0.207. Neither input belongs to this edge. This edge's own two no-water
+replicates are r1 **-0.586 +- 0.474** and r2 **-2.087 +- 0.676**, which are
+**1.501 kcal/mol apart** — so the bound was set at roughly a quarter of the
+edge's own replicate scatter, and almost any result would have "failed" it.
+The comparison this test can actually support is between two distributions:
+the no-water replicates (r1, r2, and r3 still running on the desktop) against
+the with-water replicates (r11, r12), judged on whether the two means differ by
+more than the pooled scatter of about 1.1 kcal/mol. On the single-run figures
+available now that difference would be +1.632 against a no-water mean of -1.337,
+i.e. ~3.0 kcal/mol, but a two-against-two comparison at this scatter is not
+something to quote, and r12 and r3 both have to land first.
