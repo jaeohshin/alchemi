@@ -305,6 +305,37 @@ def assess_leg(legdir: Path) -> dict:
     return res
 
 
+def has_null(res: dict) -> bool:
+    """Was this result measured against a within-state null?"""
+    return (res.get("end_state_agreement") or {}).get("within_state_A_nm") is not None
+
+
+def write_result(path: Path, res: dict) -> None:
+    """Store a result, but never replace a stronger one with a weaker one.
+
+    Running this again after the housekeeping has removed the equilibration
+    trajectories yields the snapshot-only answer, which has no within-state null
+    to read itself against. Writing that over a result that did have one loses
+    a measurement that cannot be recovered without re-running the edge -- which
+    is exactly what happened to A_002__A_020 on 2026-12-23 before this guard
+    existed.
+    """
+    if path.exists() and not has_null(res):
+        try:
+            old = json.loads(path.read_text())
+        except (OSError, ValueError):
+            old = {}
+        if has_null(old):
+            res = dict(res)
+            res["superseded_by_stored_result"] = (
+                "a result measured against a within-state null is already on "
+                "disk and was kept; this run had only the snapshots")
+            old["also_seen_from_snapshots_only"] = res
+            path.write_text(json.dumps(old, indent=2))
+            return
+    path.write_text(json.dumps(res, indent=2))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge")
@@ -356,7 +387,7 @@ def main() -> None:
             for f in res["flags"]:
                 print(f"    ! {f}")
                 bad += 1
-            (legdir / "pose_check.json").write_text(json.dumps(res, indent=2))
+            write_result(legdir / "pose_check.json", res)
     raise SystemExit(1 if bad else 0)
 
 
