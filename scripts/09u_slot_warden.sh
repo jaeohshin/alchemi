@@ -11,9 +11,10 @@
 # releasing by hand is what makes that impossible, because a held job is never a
 # candidate for a freed GPU.
 #
-# THE RULE. Count this project's running jobs. Release held tasks only up to
-# BUDGET, oldest array first. Never release more than the project has free, and
-# never touch a job whose name says it is the user's.
+# THE RULE. Count this project's running jobs AND the ones it has already
+# released that have not started. Release held tasks only up to BUDGET, oldest
+# array first. Never release more than the project has free, and never touch a
+# job whose name says it is the user's.
 #
 #   scripts/09u_slot_warden.sh            # report only
 #   scripts/09u_slot_warden.sh --release  # ...and release into free slots
@@ -34,7 +35,23 @@ release=0
 
 mine_running=$(squeue -h -u "$USER" -t R -o '%j' | grep -cv "$THEIRS")
 theirs_running=$(squeue -h -u "$USER" -t R -o '%j' | grep -c "$THEIRS")
-free=$(( BUDGET - mine_running ))
+
+# A RELEASED TASK IS A CLAIMED SLOT, even while it is PENDING. The budget this
+# script protects is on jobs RUNNING at once, and a released task starts the
+# moment a GPU frees with nothing left to gate it -- this script is not consulted
+# again. Counting only the running ones therefore lets the budget be overshot in
+# instalments: on 2026-12-23 at 22:30 the project had 4 running and had already
+# released 502822_2, 502823_1 and 502823_2, and the warden read "4/6, free to
+# release: 2" and released 502824_1 as well. Eight of ours committed against a
+# budget of six, and on a QOS that caps the USER at eight it is the user's own
+# two that would have been squeezed out when the GPUs freed. This is the third
+# arrival of one mistake -- releasing a whole array, releasing into a budget slot
+# that was not a free GPU, and now releasing against a slot already spoken for.
+# The invariant is about commitments, not about what happens to be running.
+mine_pending=$(squeue -h -u "$USER" -t PD -o '%i|%j|%r' \
+               | grep -v "$THEIRS" | grep -vc 'JobHeldUser')
+mine_committed=$(( mine_running + mine_pending ))
+free=$(( BUDGET - mine_committed ))
 
 # A slot under the budget is not the same as a GPU being free. On 2026-12-23 the
 # user's own array sat PENDING with QOSGrpGRES -- a GROUP-level GPU limit, so the
@@ -50,7 +67,7 @@ free=$(( BUDGET - mine_running ))
 theirs_waiting=$(squeue -h -u "$USER" -t PD -o '%j|%r' | grep "$THEIRS" \
                  | grep -cE 'Resources|Priority|QOSGrpGRES|QOSMaxGRESPerUser')
 
-echo "project running: ${mine_running}/${BUDGET}    user's own: ${theirs_running} running, ${theirs_waiting} waiting for a GPU    free to release: ${free}"
+echo "project committed: ${mine_committed}/${BUDGET} (${mine_running} running, ${mine_pending} released and waiting)    user's own: ${theirs_running} running, ${theirs_waiting} waiting for a GPU    free to release: ${free}"
 
 if [ "$theirs_waiting" -gt 0 ]; then
     echo "the user's own work is queued for a GPU; releasing nothing so the next one is theirs"
