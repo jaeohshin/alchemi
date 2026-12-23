@@ -101,10 +101,14 @@ because averaging only pays if both force fields are run on every edge.
   uses all 54 redundant cycles and propagates a covariance; the spanning tree
   throws them away. Recommendation: **MLE**, and this one is close to settled —
   the redundancy measured in §3 is exactly what it is for.
-- **Uncertainty**: the MLE covariance diagonal, or a bootstrap over edges.
-  **OPEN.** The covariance assumes the per-edge errors are right, and §4's
-  per-edge error is itself a `max()` of two estimators. A bootstrap over edges
-  would not assume that. Unresolved and worth measuring before choosing.
+- ~~**Uncertainty**: the MLE covariance diagonal, or a bootstrap over edges.~~
+  **Settled 2026-12-23, on a measurement: the covariance diagonal.** Over 40
+  synthetic campaigns on the real topology, cinnabar's reported per-species
+  uncertainty tracks the true RMS error closely — 0.262 against 0.273 at our
+  measured errors, 0.431 against 0.437 when the bridges are three times worse.
+  It is neither optimistic nor conservative at the precision we work at, so
+  there is nothing for a bootstrap to fix. This is conditional on the per-edge
+  errors being right, which §4 addresses separately.
 - **No experimental anchor exists** (that is the point of a blind challenge),
   so ΔG comes out only up to an additive constant. Harmless: scoring
   mean-centres. The `uncertainty` column must then describe the *relative*
@@ -171,6 +175,97 @@ bridges existing at all: if the minor state is at 10 % it contributes
 ~0.06 kcal/mol, and the bridge edge is then a consistency check rather than a
 component of the answer.
 
+## 5b. What the dry run found, and one measurement it made possible
+
+`09p_assemble_submission.py` was written with a `--synthetic` mode that invents
+self-consistent ΔΔG from a planted per-species ΔG, so the chain can be exercised
+before any real number depends on it. It paid for itself immediately.
+
+**The 50 molecules are exactly the official 50.** Checked against
+`data/raw/alchemistry-2027-challenge_TEST_BLINDED.csv`: no compound in the
+official set is uncovered by our network and none of ours is outside it. The
+`CXSMILES` strings are copied from that file rather than regenerated, so the
+column cannot drift.
+
+**Species edges do not map one-to-one onto molecule pairs.** 108 species edges
+are 2 within-molecule edges (`A_027_q1__A_027`, `A_052__A_052_q2`) plus **99
+distinct molecule pairs**, 7 of which carry two species edges each. Every one of
+those 7 involves a racemate: R and S each have their own edge to the partner.
+The submission rejects a duplicated pair, so the collapse rule is a third open
+choice the plan had not noticed — now `--network-ddg {measured, from-mle}`,
+with no default.
+
+**Nine species edges land on a microstate that `dominant` discards.** Six sit on
+`A_027_q1` (to `A_029`, `A_034`, `A_054`, `A_031`, `A_051`, and the bridge) and
+three on `A_052_q2` (to `A_048`, `A_035`, `A_027`). Quoting those under the
+molecule's name reports a ΔΔG to a state the prediction file has weighted to
+zero; on synthetic data that disagreed with the molecule-level value by up to
+**2.6 kcal/mol**. They are not wasted — the MLE uses them to place the
+microstate and the charge bridge carries that to the state we keep — but they
+are not a molecule-level measurement, and `measured` now says so instead of
+averaging them in.
+
+### The 4 charge bridges carry the whole +1/+2 offset
+
+From the edge table's own charge columns: **49 species at +1, 6 at +2, joined by
+exactly 4 edges** — `A_027_q1__A_027`, `A_052__A_052_q2`, `A_033__A_048`,
+`A_018__A_035`. The relative placement of those 6 species, which are 4 to 5 of
+the 50 compounds and include the crystal ligand `A_027`, rests on nothing else.
+That sounds like the most important precision in the campaign. **It is measured,
+and it is not.**
+
+40 synthetic campaigns per row on the real topology, planted ΔG, per-edge errors
+set separately for the bridges:
+
+| σ ordinary | σ bridge | offset RMS error | per-species RMS |
+|---|---|---|---|
+| 0.17 | 0.17 | 0.162 | 0.137 |
+| 0.17 | **0.47** (measured) | **0.273** | **0.145** |
+| 0.17 | 0.90 | 0.437 | 0.180 |
+| 0.30 | 0.47 | 0.298 | 0.240 |
+
+The 4 bridges in parallel behave like a single edge of error σ/2, so bridge
+error passes almost undamped into the cluster offset — but the per-species RMS
+barely moves, because the offset shifts 5 compounds as a block and leaves the
+other 45 in order.
+
+Scored the way the challenge scores, 80 campaigns per row, 55 species combined
+down to 50 molecules and ranked by Kendall's τ:
+
+| σ ordinary | σ bridge | τ (spread 1.5) | τ (spread 0.8) |
+|---|---|---|---|
+| 0.12 | 0.47 | **0.955** | **0.917** |
+| 0.17 | 0.17 | 0.943 | 0.891 |
+| 0.17 | 0.25 | 0.946 | 0.897 |
+| 0.17 | **0.47** (where we are) | **0.938** | **0.885** |
+| 0.17 | 0.90 | 0.927 | 0.865 |
+| 0.25 | 0.47 | 0.913 | 0.839 |
+| 0.30 | 0.47 | 0.899 | 0.816 |
+
+SEM is 0.002–0.004, so the 0.25-row reading a touch above the 0.17-row is noise,
+not a real effect.
+
+Read down the column. **Perfecting all four bridges — 0.47 to 0.17 — buys
++0.005 τ. Improving the 104 ordinary edges from 0.17 to 0.12 buys +0.017, three
+times as much, and letting them slip to 0.30 costs −0.039.** The ordering holds
+at both planted spreads. Per edge the bridges are individually worth more, but
+there are only four of them, and the total gain available from them is small.
+This bears directly on the 916 GPU-h still unallocated, and it points the
+opposite way to the intuition that the bridges are where precision matters
+because they are the only link between the clusters.
+
+Three caveats, because this result will be quoted:
+
+1. The planted ΔG are i.i.d. normal. A real potency distribution with ties or
+   clusters changes how sensitive τ is to a given error.
+2. Per-edge errors are drawn independent and Gaussian. The real ones are
+   correlated through shared end states, and `notes/06` records that BAR's
+   bootstrap is *conservative* in our regime rather than optimistic.
+3. **This measures the analysis contribution only.** τ here is against a planted
+   computational truth, so it says nothing whatever about force-field error,
+   which is what will actually dominate τ against experiment. It bounds what
+   better sampling can buy, not what the answer will be worth.
+
 ## 6. What still has no plan at all
 
 - **Exclusion rule.** Which edges are dropped, decided *before* seeing which
@@ -179,8 +274,11 @@ component of the answer.
   `protein_prep`, `forcefields`, `alchemical_engine`, `topology`, `sampling`
   are mandatory for a relative submission. Every one of them is answerable from
   this repo today, but none is written down in the form the submission wants.
-- **The `CXSMILES` column.** Must match the challenge's own strings exactly; we
+- ~~The `CXSMILES` column~~ — **closed 2026-12-23**: copied verbatim from the challenge file and asserted on every write; our 50 molecules are exactly the official 50 (§5b). Previously: Must match the challenge's own strings exactly; we
   should copy theirs rather than regenerate, and check all 50 match before the
   first submission rather than at the deadline.
-- **A dry run of the whole chain on fake ΔΔG**, to prove the 50 rows come out
-  well-formed before any real number depends on it.
+- ~~A dry run of the whole chain on fake ΔΔG~~ — **done 2026-12-23**,
+  `09p --synthetic`; see §5b for what it found. It writes 50 well-formed rows
+  and 99 network rows, and refuses to write anything when validation fails.
+- **A third open choice the dry run created**: `--network-ddg
+  {measured, from-mle}`, §5b. Not decided.
