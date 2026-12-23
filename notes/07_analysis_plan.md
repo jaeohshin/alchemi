@@ -649,3 +649,57 @@ No parameter is being changed. `equil_ns` stays 6 everywhere except the two
 `a050long` runs already in flight; `switch_ps` stays 50 on tier A outside test 2;
 `--minimise-end-states` and `--place-site-water` stay off outside their own test
 arms. Nothing is being frozen, and the 430 held ada tasks stay held.
+
+---
+
+## 5g. First measurement of the force-field spread — 6 edges, 2026-12-23 20:1x
+
+`A_002__A_050:openff230:r1` finished on the desktop (+2.204 +- 0.296, 2.0 h) and
+took the number of edges carrying BOTH force fields from five to six. That is
+enough to measure something this project had only assumed.
+
+| edge | gaff2 | openff230 | openff - gaff2 | n |
+|---|---|---|---|---|
+| `A_002__A_020` | -0.680 | -0.339 | +0.341 | 5/1 |
+| `A_002__A_050` | +1.219 | +2.204 | +0.985 | 1/1 |
+| `A_005__A_029` | -4.070 | -2.557 | +1.513 | 1/1 |
+| `A_014__A_019` | -4.046 | -2.854 | +1.192 | 1/1 |
+| `A_014__A_046` | -1.135 | -2.756 | **-1.621** | 1/1 |
+| `A_019__A_046` | +0.999 | -0.626 | **-1.625** | 1/1 |
+
+- mean **signed** difference **+0.131** kcal/mol
+- mean **absolute** difference **1.213** kcal/mol
+- SD of the difference **1.412**, range -1.625 to +1.513
+- **one sign flip**: `A_019__A_046`, +0.999 against -0.626
+
+**The two readings of this, and they point opposite ways for a single-force-field
+submission.** The signed mean is essentially zero, so neither force field is
+systematically stronger or weaker than the other on this series. But the
+per-edge disagreement, 1.21 kcal/mol mean absolute, is **the size of the entire
+accuracy target** the challenge is scored at.
+
+Taken together those say the same thing twice: **averaging the two is worth more
+than choosing between them.** With no systematic offset, the mean of two draws
+has roughly 1/sqrt(2) of the spread of one, so a single-force-field prediction
+carries about **0.86 kcal/mol from the force-field choice alone**, before any
+sampling error. That is the argument for the consensus route in `notes/08` rule
+on combining GAFF2 and OpenFF, and it is now a measurement rather than a
+preference.
+
+**What this is not.** Five of the six differences are single run against single
+run. Our best replicate SD on a tier-A edge is 0.207, so a difference of two
+single runs carries about sqrt(2) x 0.207 = 0.29 from sampling noise alone --
+the observed SD of 1.412 is roughly five times that, so the disagreement is
+real, but the individual entries are not precise. And the one sign flip,
+`A_019__A_046`, is the least trustworthy edge in the set: it carries a
+far-from-zero BAR Conv in **both** force fields (+0.99 gaff2, +0.51 openff230)
+and 09j already flags its uncertainty as above the 1 kcal/mol scale. Six edges
+is also few. This is a first number, not a correction factor.
+
+### Gate question 3 is now one run from an answer
+
+It reads `pending` only for `A_020__A_050` in openff230, which the desktop
+driver started immediately after this one and should finish inside two hours.
+Gate 4's gaff2 closure also tightened as a side effect of `A_020__A_050` gaining
+a second replicate: **+0.774 +- 0.525 (1.5 sigma)**, from +-0.666. Still inside
+its own standing warning that at this error "ok" means "not measured".
