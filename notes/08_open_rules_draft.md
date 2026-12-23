@@ -62,6 +62,39 @@ one most worth a second opinion.
 > That is now a separate open item with its own three options in `notes/09` §5,
 > and it is the part of rule 0 that is not settled.
 
+> **Amended again, 2026-12-23 evening — the literature answer is in `notes/09`
+> §6, and it adds a fourth option and removes one argument.**
+>
+> Ground 1 above (the pilot reproduced every contact without waters) is **not
+> evidence that waters are unnecessary**, and should stop being cited as such.
+> Ge et al. 2022 measured that plain MD rehydrates only 6 of 10 buried sites
+> with **70–700 ns** blocks, so a 6 ns run reproducing the *contacts* says
+> nothing about whether the *water* would be there — the site simply never gets
+> the chance to fill or empty. Our own C1 trace is that failure mode: one entry
+> at 0.2 ns across four trajectories, zero exits, occupancy then frozen.
+>
+> Ground 2 (a water present in both end states cancels) **survives, and is now
+> the best-supported part of the rule** — but by assembly, not by any paper
+> saying it. Stripping all waters costs ~0.5 kcal/mol AUE across generic
+> congeneric edges (Behera 2025, our exact stack); edges where one ligand
+> displaces a buried water cost 2–20 kcal/mol with sign inversions. An order of
+> magnitude, and it is the asymmetric case that carries it.
+>
+> **The fourth option, which nobody here had listed:** place the waters with a
+> tool built for it. `gmx solvate` reproduces 29 ± 16% of binding-site crystal
+> water positions; SOLVATE/WarPP/WaterDock reach 60–75%, and Behera et al. —
+> the reference group, on our engine — **recommend SOLVATE by name**, with
+> *"slightly better accuracy observed without crystal water"*. It needs no
+> crystal complex, which matters because we have none.
+>
+> **And the hard condition on any restoration**, from Ben-Shalom et al. 2020:
+> one water set, placed identically in both end states of **every** edge.
+> Per-ligand restoration raised hysteresis 7-fold there with no accuracy gain.
+>
+> So "leave it and say nothing" is no longer merely the weakest option — it is
+> **measurably wrong**, because our own occupancy is already inconsistent inside
+> single edges and the tool that produced it is documented at 29%.
+
 ---
 
 ## 1. Mixed-tier triangles — 17 of 36
