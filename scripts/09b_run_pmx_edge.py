@@ -34,7 +34,16 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GMX = ROOT / ".local" / "gromacs-2025.6" / "bin" / "gmx"
+# Which GROMACS. This was a fixed path until three sites had to share one
+# checkout: the gpfs tree carries two builds, gromacs-2025.6 (sm_89 only, for
+# ada's RTX 4090s) and gromacs-2025.6-multi (sm_75/80/86/89/90, which is the
+# only one that runs on syntax's A10 and A40 cards -- the sm_89 build reports
+# such a GPU as "non-functional" and aborts before the first step, because PTX
+# is forward-compatible only and cannot be JITed down an architecture).
+# ALCHEMI_GMX picks one. The default is unchanged, so the desktop and ada keep
+# the build they have been using and no existing invocation changes meaning.
+GMX = Path(os.environ.get("ALCHEMI_GMX")
+           or ROOT / ".local" / "gromacs-2025.6" / "bin" / "gmx")
 PMX = ROOT / ".local" / "alchemi_env" / "bin" / "pmx"
 CFG_DIR = ROOT / "configs"
 NET_DIR = ROOT / "outputs" / "network"
@@ -46,6 +55,42 @@ DT_PS = 0.002
 # by displacing state B's ligand by a known amount: it fires at 0.20 nm and is
 # silent at 0.15, and a same-state control reads +0.002 +- 0.009 nm.
 POSE_FLOOR_NOTE = "detects a shift of ~0.2 nm, silent below ~0.15"
+
+
+def provenance() -> dict:
+    """Where this number came from: site, host, and the GROMACS build.
+
+    Three sites now feed one pool of results and two of them carry different
+    GROMACS builds, so "which gmx produced this" stopped being answerable from
+    the directory it sits in. Only the lines that can change a number are
+    fingerprinted -- version, precision, SIMD, GPU and FFT backends -- not the
+    whole --version banner, which also prints the build host and date and would
+    make two identical builds look different.
+
+    If two sites disagree on an edge, this is what says whether the build is a
+    candidate explanation. It cannot prove the builds agree; that is what the
+    single-point energy comparison is for.
+    """
+    keep = ("GROMACS version", "Precision", "SIMD instructions",
+            "GPU support", "CUDA runtime", "FFT library")
+    fields, out = {}, {}
+    try:
+        txt = subprocess.run([str(GMX), "--version"], capture_output=True,
+                             text=True, timeout=120).stdout
+        for line in txt.splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                if k.strip() in keep:
+                    fields[k.strip()] = v.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    out["gmx_path"] = str(GMX)
+    out["gmx_fields"] = fields
+    out["gmx_build_id"] = hashlib.sha256(
+        json.dumps(fields, sort_keys=True).encode()).hexdigest()[:12] if fields else None
+    out["site"] = os.environ.get("ALCHEMI_SITE") or ""
+    out["host"] = os.uname().nodename
+    return out
 
 
 def run(cmd: list[str], cwd: Path, stdin_text: str | None = None, quiet: bool = True) -> str:
@@ -744,6 +789,7 @@ def main() -> None:
         "legs": {k: {kk: vv for kk, vv in v.items() if kk != "raw"}
                  for k, v in results.items()},
         "total_wall_hours": round((time.time() - t0) / 3600, 3),
+        "provenance": provenance(),
     }
     for est in ("BAR", "CGI", "JARZ"):
         if est in results["complex"] and est in results["water"]:
