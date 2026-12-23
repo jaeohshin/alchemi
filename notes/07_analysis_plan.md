@@ -1299,3 +1299,95 @@ file. 09q is back to the one deliberate site comparison, `A_002__A_020:gaff2:r1`
 The general rule this project has to follow: **the computing site holds the
 authoritative copy**, and a desktop-only edit to a result file does not fix the
 record, it forks it. 09q is built to notice that and did.
+
+## 5o A second edge that cannot run without state-B minimisation — and the first tier-B cost
+
+`A_036__A_043` [gaff2] r11, the `B_extended` half of test 3, **failed** after
+202 min. SLURM called the array task COMPLETED, exit 0:0, because the wrapper's
+status is the campaign pass and not the run; 09g itself reported it correctly as
+*"FAILED (exit 1) after 202 min — failure 1/2"*, and 09q found no
+`edge_summary.json`, so nothing downstream was misled.
+
+### How it failed
+
+The **complex leg finished cleanly**. The **water leg's eq1 exploded at step 4**:
+
+    Step 4, time 0.008 (ps)  LINCS WARNING
+    relative constraint deviation after LINCS: rms 6.390895, max 21.681913
+         10     52   91.0    0.1566   2.4880      0.1097
+    step 4: One or more water molecules can not be settled.
+
+Constraint rmsd **8.67e-02** against a tolerance near 1e-6, pressure
+**-3124 bar**, dVremain/dl **1.1e+04**. Carbon-hydrogen constraints of 0.1097 nm
+found at **2.49 nm**. eq0 on the same leg had just completed 6.0 ns in 27.5 min.
+
+There is **no `em1.gro`** in that run, so eq1 started from `em.gro` — minimised
+at **state A** — and ran at lambda = 1. That is exactly the failure
+`--minimise-end-states` exists to prevent, and exactly the pattern of
+`A_029__A_033`.
+
+### Why this changes A2's scope, which was the whole argument
+
+Section 5j scoped A2 by counting edges that touch A_033: **5 of 108**, which
+made the flag look like a narrow fix for one awkward species. It is not:
+
+| edge | tier | leg that died | mechanism | n_dummy_heavy |
+|---|---|---|---|---|
+| `A_029__A_033` | A_standard | complex | CUDA error 700, 10-16 s | **1** |
+| `A_036__A_043` | B_extended | **water** | LINCS, step 4 | **11** |
+
+Different tier, different leg, different mechanism, and the two sit at
+**opposite ends of the dummy-atom distribution** — 1 and 11 against a network
+range of 0 to 11, median 4. So **n_dummy_heavy does not screen for this**, and
+neither does tier or leg. I cannot hand the user a list of the edges at risk;
+the two known failures bracket the whole network.
+
+What is now established is that running state B from a state-A minimum is a
+**failure mode of the protocol, not a property of A_033**, and it has cost
+3.4 h of GPU time on this edge alone. A2 is no longer "adopt a flag for five
+edges" but "adopt the flag that decides whether an arbitrary edge runs at all".
+Still the user's decision, and still bound to C4 and to Principle 1's corollary.
+
+### The tier-B cost, which the test existed for
+
+The complex leg's numbers survive in the log even though no summary was
+written. `B_extended`, 100 switches x 100 ps, 6 ns equilibration:
+
+- equilibration **64.6 min** (both end states concurrently)
+- switch AB **54.4 min** at 32.7-35.0 s/switch, switch BA **53.7 min**
+- **leg complex done in 2.90 h**, BAR dG -344.88 kJ/mol
+- water leg eq0 **27.5 min** before the crash
+
+Against measured `A_standard`, over the 7 runs whose wall time is honest cost:
+
+| | complex | water | total |
+|---|---|---|---|
+| A_standard measured (n=7) | 1.573 h | 0.741 h | **2.314 h** |
+| A_standard planned | | | 1.75 h |
+| B_extended measured | **2.90 h** | *(1.37 h est.)* | *(4.27 h est.)* |
+| B_extended planned | | | 3.2 h |
+
+The water estimate is the tier-A water/complex ratio of **0.471** applied to the
+measured complex leg; the water leg's own eq0 ran at 0.426 of the complex leg's,
+so the ratio is about right, but it is an extrapolation and marked as one.
+
+Two things follow, and they point opposite ways:
+
+- **The plan's tier ratio is good.** Estimated B/A is **1.85** against a planned
+  1.83 — 0.9% apart.
+- **The plan's absolute hours are uniformly optimistic by about a third.**
+  A_standard is **32%** over its 1.75 h (2.314 measured) and B_extended about
+  **33%** over its 3.2 h. If that holds for C_heavy, 6.5 h becomes ~8.6 h.
+  `A_001__A_007` is running now and will measure it: its equilibration alone,
+  12 ns on both states, took **143.8 min**.
+
+That 32% applies to every figure decision **B2** rests on.
+
+### Re-run
+
+Resubmitted as-is, at plan settings, rather than with `--minimise-end-states`:
+whether this failure is reproducible is what separates a protocol gap from a bad
+velocity seed, and section 5i's lesson was not to read one run. If it fails
+again the remedy is known and A2 gains its second independent edge. Running it
+with the flag now would measure the cost of a variant nobody has adopted and
+confound the one number the test exists for.
