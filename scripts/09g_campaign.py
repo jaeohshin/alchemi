@@ -467,6 +467,8 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
                       f"(attempt {job['failures'] + 1}) =====\n")
             setup_args = (["--minimise-end-states"]
                           if opts.minimise_end_states else [])
+            if opts.place_site_water:
+                setup_args += ["--place-site-water", opts.place_site_water]
             rc = step("09a_setup_pmx_edge.py", common + setup_args, log)
             if rc == 0:
                 rc = step("09b_run_pmx_edge.py", common + opts.run_args, log)
@@ -568,6 +570,12 @@ def main() -> None:
                     help="do not delete trajectories after a run finishes")
     ap.add_argument("--dry-run", action="store_true",
                     help="with --tidy-all, report what would be freed")
+    ap.add_argument("--place-site-water", default=None, metavar="SITE",
+                    help="pass --place-site-water to 09a, putting one water in "
+                         "the named conserved site (C1). OFF by default; see "
+                         "09t and notes/09. Changes the structure every "
+                         "equilibration starts from, so runs made with it are "
+                         "a separate measurement, not more replicates.")
     ap.add_argument("--minimise-end-states", action="store_true",
                     help="pass --minimise-end-states to 09a, so state B is "
                          "minimised too and eq1 starts from em1.gro. OFF by "

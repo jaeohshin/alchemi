@@ -33,6 +33,7 @@ import csv
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -271,7 +272,8 @@ def write_co_ion_restraint(work: Path) -> None:
 
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
               box_d: float | None = None, coion_restraint: bool = False,
-              replicate: int = 1, minimise_end_states: bool = False) -> Path:
+              replicate: int = 1, minimise_end_states: bool = False,
+              place_site_water: str | None = None) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
     is_bridge = int(edge["is_charge_bridge"])
@@ -351,6 +353,21 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
 
     run_gmx(["solvate", "-cp", "boxed.gro", "-cs", "spc216.gro", "-o", "solvated.gro",
              "-p", "topol.top"], cwd=work)
+
+    # Put a water in a named conserved site, between solvate and genion. Here and
+    # not later because at this point the only waters present are solvate's, so
+    # "the nearest bulk water" is unambiguous, and because this structure is the
+    # one BOTH end states are built from -- which is what makes the placement
+    # identical in state A and state B by construction. Ben-Shalom et al. 2020
+    # raised hysteresis 7-fold by placing different waters for the two ligands of
+    # an edge; 09t's docstring carries the rest of the reasoning.
+    if place_site_water and leg == "complex":
+        rc = subprocess.call(
+            [sys.executable, "-I", str(Path(__file__).with_name("09t_place_site_water.py")),
+             "--gro", str(work / "solvated.gro"), "--site", place_site_water])
+        if rc not in (0, 3):
+            raise SystemExit(f"09t failed with {rc}; refusing to build on it")
+
     run_gmx(["grompp", "-f", str(CFG_DIR / "ions.mdp"), "-c", "solvated.gro",
              "-p", "topol.top", "-o", "ions.tpr", "-maxwarn", "2"], cwd=work)
     run_gmx(["genion", "-s", "ions.tpr", "-o", "solv_ions.gro", "-p", "topol.top",
@@ -472,6 +489,18 @@ def main() -> None:
                          "to be measured, not yet to be adopted. Without it the "
                          "default minimisation runs free-energy = no and relaxes "
                          "state A only, which kills the A_033 edges outright.")
+    ap.add_argument("--place-site-water", default=None, metavar="SITE",
+                    help="put one water into a named conserved site (C1) by "
+                         "moving a bulk water there, after solvate and before "
+                         "genion, in the complex leg only. OFF by default, and "
+                         "for the same reason as --minimise-end-states: it "
+                         "changes the structure every equilibration starts from, "
+                         "so a run made with it is not comparable with the 18 "
+                         "already finished. gmx solvate leaves this site empty "
+                         "in every structure checked (nearest water 5.9 A), and "
+                         "Behera et al. 2025 measured it placing binding-site "
+                         "crystal waters correctly only 29 +- 16%% of the time. "
+                         "Here to be measured, not yet to be adopted.")
     args = ap.parse_args()
 
     edges = {r["edge_id"]: r for r in csv.DictReader((NET_DIR / "edges.csv").open())}
@@ -485,7 +514,8 @@ def main() -> None:
     for leg in legs:
         setup_leg(edge, args.ff, leg, args.force, args.box_d,
                   args.coion_restraint, replicate=args.replicate,
-                  minimise_end_states=args.minimise_end_states)
+                  minimise_end_states=args.minimise_end_states,
+                  place_site_water=args.place_site_water)
 
 
 if __name__ == "__main__":
