@@ -1659,3 +1659,64 @@ It is queued behind syn07's own GPUs. If it fails there having passed on syn05,
 the tier-B cost measurement was never blocked by anything about the protocol —
 it was blocked by a machine, and the fix is a `--exclude` on submission rather
 than any change to the method.
+
+## 5t. The node theory died too, and the variable was concurrency all along
+
+`cudabugF` (505247) ran E's four arms pinned to **syn07**, the node both tier-B
+attempts died on, and all four were clean at 20000 steps. So section 5s's node
+correlation was a coincidence of two data points, and I am retracting it as a
+hypothesis while keeping the measurement that produced it.
+
+Two corrections to 5s before the rest. First, a unit error of my own: GROMACS's
+`Time:` line prints **core-seconds then wall-seconds**, and I read D's `12.150`
+as wall time when the wall figure was `2.432`. So 4000 steps was 2.4 s, not 12
+s, and 20000 steps is ~12.6 s rather than the ~61 s I claimed — F's whole job
+taking 63 s for four arms is arithmetic, not an anomaly. The coverage argument
+survives: the failing run died **one second** into mdrun (mdrun started
+05:11:38, log written 05:11:39), so ~1600 steps, and 20000 steps is still more
+than ten times the window. Second, two further suspects were checked and
+cleared on the way: 09h's unconditional `export CUDA_VISIBLE_DEVICES=0` is only
+safe on the branch where the MPS daemon actually started, but both failing jobs
+logged `MPS serving CUDA_VISIBLE_DEVICES=0` with no failure branch, so SLURM had
+given us index 0 anyway and the override was a no-op; and the failing run's own
+log reports exactly one compatible A40, so it was not pointed at another job's
+card.
+
+What eight clean arms never varied is **concurrency**. D's arm was named
+`mps_single` and that is what every arm was. Production is not a single client:
+in the failing run **`eq0.log` and `eq1.log` carry the same mtime to the
+second**, so the λ=0 and λ=1 equilibrations run *simultaneously* through one MPS
+daemon. That is why 09h asks for 10 CPUs and gives mdrun `-ntomp 5` — two
+clients, five threads each — and MPS is in the pipeline precisely to let them
+share the card.
+
+| suspect | status | how |
+|---|---|---|
+| the input `tpr` | cleared | 8 arms on the identical file |
+| the hybrid topology | cleared | same, and two codes from one file |
+| the build | cleared | multi-arch clean; sm_89 fails for an unrelated reason |
+| MPS daemon | cleared | clean with and without, twice each |
+| run length | cleared | 20000 steps vs a window of ~1600 |
+| mdrun flags | cleared | production's command line is byte-identical |
+| the node | cleared | F clean on syn07, where both attempts died |
+| the card / `CUDA_VISIBLE_DEVICES=0` | cleared | one compatible A40; override a no-op |
+| co-resident jobs | cleared | 504021_1 died alone; neighbours untouched since |
+| **two concurrent clients** | **untested until now** | every arm ran one |
+
+A race between two clients initialising on one device is also the first
+hypothesis that explains the two things single-client testing could not: two
+**different** fault codes (717, then 700) from byte-identical input, and death
+about one second in, which is when both clients are allocating. It would also
+reframe attempt 1, whose eq1 "LINCS explosion at step 4" I attributed to
+equilibrating at λ=1 from a state-A minimum — a concurrent client corrupting
+memory produces that signature just as readily, and attempt 1's eq1 was running
+beside its own eq0.
+
+`cudabugG` (505398) is the test: the same `eq0.tpr` run **twice at once** under
+one daemon with production's `-pinoffset 0` and `-pinoffset 5`, repeated, then
+the same pair with no daemon — which is production's own fallback path and needs
+to be known good either way. It is queued. If the pair reproduces the fault and
+the singles did not, the tier-B blockage is a concurrency bug in how 09h and 09b
+share one GPU between the two end-state equilibrations, and the cheapest correct
+fix is to serialise eq0 and eq1 — which costs wall time on every edge and is
+therefore the user's call, not mine.
