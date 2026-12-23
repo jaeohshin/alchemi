@@ -21,6 +21,17 @@
 #   sbatch --partition=a40 --gres=gpu:1 --array=1-5 \
 #          scripts/09h_ada_edge.sbatch jobs.txt gaff2
 #
+# ALCHEMI_EXTRA_ARGS passes further arguments through to 09b, for protocol
+# experiments that vary one setting against an otherwise identical run:
+#
+#   sbatch --export=ALL,ALCHEMI_EXTRA_ARGS="--complex-equil-ns 15" ...
+#
+# Unquoted on purpose where it is used, so a multi-word value splits into
+# separate arguments. It is a deliberate knob for a controlled comparison, not
+# a route around the protocol: whatever it sets is recorded in the run's own
+# edge_summary.json, and 09g still refuses a run whose stored protocol does not
+# match what was asked for.
+#
 # a40 by preference over a10: measured at 167.5 vs 143.4 ns/day per run with
 # two concurrent mdruns per GPU, against the desktop 4090's 254.7. The QOS caps
 # this user at 8 GPUs cluster-wide, so %N must respect that across ALL
@@ -185,6 +196,7 @@ trap cleanup EXIT
 $PY -u scripts/09g_campaign.py --run \
     --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
     --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
-    -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))"
+    -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))" \
+    ${ALCHEMI_EXTRA_ARGS:-}
 
 echo "=== edge ${EDGE} [${FF}] r${REP} finished $(date -Is)"
