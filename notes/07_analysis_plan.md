@@ -708,6 +708,14 @@ its own standing warning that at this error "ok" means "not measured".
 
 ## 5h. The 15 ns treatment arm landed, and it argues AGAINST raising equil_ns naively
 
+> **CORRECTED by section 5i, written 40 minutes later when the second treatment
+> seed landed.** Everything below is drawn from r6 alone. r5 — the same 15 ns
+> treatment, different seed — came in at **+2.304**, inside the 6 ns
+> distribution, so the -3.4 kcal/mol shift this section attributes to the
+> treatment is **not a treatment effect**. The per-leg decomposition and the
+> drift numbers below are still correct as measurements of r6. The inference
+> drawn from them is not. Read 5i first.
+
 `A_020__A_050` [gaff2] **r6** completed (502394_2, 3.83 h, `equil_ns_complex`
 15.0, `equil_ns_water` 6.0 — the complex leg lengthened, the water leg left
 alone, as 5c designed it). r5, the second treatment seed, has its complex leg
@@ -784,3 +792,78 @@ A1 should not be decided on this. What it should trigger is a test that
 lengthens **both** legs, and on an edge that is not the pathological one.
 Registering that is for the user to approve; it is a parameter study wider than
 anything 5c scoped, and the 430 held ada tasks stay held.
+
+---
+
+## 5i. CORRECTION to 5h — the edge is irreproducible, the treatment is not the cause
+
+`A_020__A_050` [gaff2] **r5**, the second 15 ns seed, landed at **+2.304 +-
+0.670** — 3.82 kcal/mol from r6's -1.513, which is the same arm with a different
+seed. Five replicates of this edge now exist:
+
+| run | ddG | reported err | complex/water equil | arm |
+|---|---|---|---|---|
+| r1 | **+2.691** | 0.552 | 6 / 6 ns | flag-off |
+| r4 | **+1.886** | 0.561 | 6 / 6 ns | flag-off, the 5c control |
+| r5 | **+2.304** | 0.670 | **15** / 6 ns | 15 ns treatment |
+| r6 | **-1.513** | **0.198** | **15** / 6 ns | 15 ns treatment |
+| r7 | **+4.218** | 0.355 | 6 / 6 ns | `--minimise-end-states` |
+
+- 6 ns (n=3): mean **+2.932**, SD **1.184**
+- 15 ns (n=2): mean **+0.395**, SD **2.699**
+- full range **5.731 kcal/mol**, against a cycle-closure requirement of
+  +1.917 +- 0.372
+
+### What 5h got wrong, and why
+
+5h read r6 against the flag-off runs and concluded the 15 ns treatment moved the
+edge -3.4 kcal/mol the wrong way. **r5 is the same treatment and sits inside the
+flag-off distribution.** The treatment arm's own SD, 2.699, is larger than the
+shift 5h attributed to the treatment. There is no treatment effect to see here;
+there is only scatter, and r6 is its low end.
+
+The mistake was reading a two-run arm when one run had arrived — the same error
+5c was explicitly designed to avoid, and the reason it specified **two**
+treatment seeds. I had the design right and did not wait for it.
+
+### What is actually true, and it is worse than a wrong knob
+
+**This edge is not reproducible at the precision anyone has been quoting it at.**
+Replicate SD is at least 1.18 at 6 ns and at least 2.70 at 15 ns, while the
+per-run reported BAR error is 0.20-0.67. The reported error understates the real
+spread here by a factor of **2 to 5** — against the ratio of **1.22** measured on
+the well-behaved `A_002__A_020` over 5 replicates (`notes/06`). The per-run error
+bar is not a little optimistic on this edge; it is meaningless.
+
+**And the worst offender has the smallest error bar.** r6 reports **0.198**, the
+tightest of the five, and is the extreme outlier. Anyone selecting runs by their
+quoted precision would pick exactly the wrong one.
+
+### What this does to things already written down
+
+1. **Section 5c's A_050 hypothesis cannot be tested on this edge.** The drift
+   diagnostic flagged it and reproduced across seeds and sites, which was real.
+   But ddG on the same edge spans 5.7 kcal/mol, so no equilibration-length
+   effect smaller than that can be resolved here, and 15 ns against 6 ns is well
+   inside it. The hypothesis is neither confirmed nor refuted; it is
+   **unmeasurable on this edge**, which is a different and more useful thing to
+   know.
+2. **Triangle 1's closure error is fiction.** `+0.774 +- 0.525` propagated r1's
+   per-run error of 0.552 for this edge. With a replicate SD of at least 1.18,
+   the closure's true error is roughly **1.3 kcal/mol**, and gate question 4's
+   standing warning — that "ok" means "not measured" — is understated rather
+   than cautious.
+3. **r7 says nothing about `--minimise-end-states`.** +4.218 is the largest of
+   the five, but it is one run on an edge with 5.7 kcal/mol of scatter. The
+   state-B arm has to be judged on `A_002__A_020`, where the null exists: r8
+   gave -0.461 against the flag-off mean of -0.607, a difference of +0.146,
+   inside the registered |delta| < 0.35.
+
+### The one thing that should change in how this project reports numbers
+
+Every ddG quoted so far with n=1 carries a per-run bootstrap error that, on the
+evidence of this edge, can understate the replicate spread by 5x. The project
+already knew the ratio was about 1.22 on a clean edge. It now also knows that
+figure does not transfer to a badly sampled one, and that **nothing in a single
+run's own output distinguishes the two cases.** Replicates are not a refinement
+here; on some edges they are the only thing that makes the number mean anything.
