@@ -1109,6 +1109,15 @@ is left alone and recorded here as decision **A4** for the user.
 
 ## 5m Overlap follows dissipation, not tier — so test 2's prediction (b) was unevaluable
 
+> **PARTLY RETRACTED by section 5n (2026-12-24).** Everything below about
+> r11 as a *200 ps run* is void: `--switch-ps 200` never reached the mdp and
+> r11 ran 50 ps, so the table comparing it against its "own 50 ps null" was
+> comparing 50 ps with 50 ps and the line *"4x the switching cost bought
+> nothing measurable"* is about a cost that was never spent. The
+> **overlap-versus-dissipation measurement over 28 complex legs stands**: it
+> was made on the legs themselves and never depended on r11's switch length.
+> Prediction (b) is still unscorable on this edge, for the reason given here.
+
 `A_002__A_020:gaff2:r11` landed at 23:55, the first of the two 200 ps runs
 (BAR **-0.459 +- 0.172**, 2.17 h, `switch_ps 200` recorded in its summary and
 set aside by 09j as off-plan, exactly as it should be). r12 is still running, so
@@ -1184,3 +1193,92 @@ and that varies **4x within tier A** (13.2 to 55.0 kJ/mol). A per-tier switch
 length cannot track a per-edge quantity. Whether to make switch length a
 function of measured hysteresis instead of tier is a protocol change and so the
 user's call; recorded as **B4**.
+
+## 5n The 200 ps arm never ran at 200 ps
+
+`A_002__A_020:gaff2:r12` arrived at 02:01 (BAR **-0.612**), completing what was
+supposed to be the 200 ps arm. Scored against the 50 ps baseline it looked like
+a clean null:
+
+| quantity | 50 ps (n=5) | "200 ps" (n=2) | |
+|---|---|---|---|
+| ddG | -0.680 +- 0.139 | -0.535 +- 0.108 | 1.46 sigma |
+| hysteresis | 17.14 +- 2.79 | 17.609 +- **0.021** | 0.38 sigma |
+| crossings | 7.4 +- 2.61 | 9.0 +- 2.83 | 0.69 sigma |
+| wall hours | 2.536 +- 0.267 | 2.389 +- 0.304 | 0.60 sigma |
+
+**The wall time is what gave it away.** 80 switches at 200 ps is 16 ns of MD
+against 4 ns at 50 ps; it cannot cost the same 2.4 h, let alone slightly less.
+Checked on the cluster, in the mdp GROMACS was actually given:
+
+    r4   dt = 0.002   nsteps = 25000      <- 50 ps, baseline
+    r11  dt = 0.002   nsteps = 25000      <- 50 ps
+    r12  dt = 0.002   nsteps = 25000      <- 50 ps
+
+All three ran **50 ps**. And the hysteresis agreeing to **0.021 kJ/mol** across
+the two "treatment" runs, against a 2.79 spread among the baselines, was the
+other tell: that is not a treatment reproducing, it is the same protocol twice.
+
+### Why `--switch-ps 200` did nothing
+
+09b resolves the switch length per leg, and the per-leg value wins:
+
+    key = f"switch_ps_{leg}"
+    switch_ps = int(plan[key]) if plan.get(key) else int(plan["switch_ps"])
+
+`production_plan.csv` ships **`switch_ps_complex` and `switch_ps_water` on every
+row**. So `--switch-ps`, whose help text reads *"override switch_ps (both
+legs)"*, set the one key that nothing reads and left the two that are read at
+50. It printed `OVERRIDE switch_ps = 200`, wrote `"switch_ps": 200` into
+`edge_summary.json`, and ran the baseline protocol. Two 2.2 h runs spent
+measuring the thing they were the control for.
+
+`--equil-ns` escapes the same bug only by luck: the plan has **no**
+`equil_ns_complex`/`equil_ns_water` columns, so its fallback branch is the live
+one. The 15 ns arm of section 5c used `--complex-equil-ns`, which sets the
+per-leg key directly, and is unaffected -- confirmed on disk: r5 and r6 record
+`equil_ns_complex 15.0` and section 5i's figures stand.
+
+### What caught it, and what should have
+
+The per-leg record `legs.<leg>.switch_ps` held the truth the whole time, written
+after the mdp was built rather than from the request. Checked across all 29
+runs on disk, exactly **two** disagree with their own legs -- r11 and r12, and
+nothing else. The detector was already in the data; nothing was reading it.
+
+Four changes:
+
+1. **"Both legs" now means both legs.** `--switch-ps X` sets
+   `switch_ps_complex` and `switch_ps_water` as well, unless a per-leg flag was
+   given explicitly, which still wins as the more specific request. Same for
+   `--equil-ns`, which has the latent form of the bug. Verified: with the fix
+   the mdp is handed 200 ps.
+2. **The summary records what ran, not what was asked.** Top-level `switch_ps`
+   is taken from the legs' own value, and `switch_ps_complex` /
+   `switch_ps_water` are written alongside `equil_ns_{leg}` so one field can
+   never stand for two different numbers.
+3. **r11 and r12 are relabelled** to `switch_ps 50`, with
+   `switch_ps_corrected` recording the old value and why. Their ddG values are
+   untouched and are perfectly good data: 09j now reads
+   `A_002__A_020 [gaff2] n=7 ddG = -0.639 +- 0.14`, seven planned replicates,
+   the best-characterised edge in the project.
+4. The 200 ps test is **re-registered and resubmitted** as r13/r14 with
+   `--complex-switch-ps 200 --water-switch-ps 200`, which hits the keys that are
+   actually read. Predictions unchanged from 5f except that (b) is replaced by
+   the scorable form in 5m: whether crossings rise **against this edge's own
+   50 ps distribution of 7.4 +- 2.61**, not above zero.
+
+### What this does and does not change
+
+- **Decision B3 is back where it was.** Section 5m's "first actual tier-A
+  measurement" was not one. Gate Q1 (the charge bridge, subsampled) remains the
+  only switch-length measurement this project has, and the tier-A question is
+  **unmeasured**, not answered. B3 and B4's rows are corrected accordingly.
+- **A1 is unaffected and still supported.** The drift r11 showed (complex rev
+  2.98 sigma, halves 3.1 sigma) is a 50 ps run drifting, which is simply one
+  more instance of what sections 5e and 5i are about. What it cannot now do is
+  show that drift survives a longer switch -- that claim came from believing
+  the label, and is withdrawn.
+- **Section 5m's 28-leg overlap measurement stands**, and so does B4: hysteresis
+  varies 4x within `A_standard` and crossings 0-11, measured from the work
+  values of each leg. None of it went through the switch_ps field.

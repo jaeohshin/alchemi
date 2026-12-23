@@ -789,6 +789,36 @@ def main() -> None:
         if val is not None:
             p[key] = str(val)
             print(f"  OVERRIDE {key} = {val}")
+
+    # "Both legs" has to mean both legs. The per-leg value WINS where it exists
+    # (see the switch_ps_{leg} lookup above), and production_plan.csv ships
+    # switch_ps_complex and switch_ps_water on every row -- so setting
+    # switch_ps alone changed nothing at all, while the summary went on to
+    # record the value that had been asked for.
+    #
+    # That cost the whole 200 ps arm. A_002__A_020 r11 and r12 were submitted
+    # with --switch-ps 200, printed "OVERRIDE switch_ps = 200", wrote
+    # "switch_ps": 200 into edge_summary.json -- and ran 25000 steps x 2 fs =
+    # 50 ps, exactly like every baseline replicate. Two 2.2 h runs that measured
+    # the protocol they were meant to be a control for, and an arm written up in
+    # notes/07 5m as "4x the switching cost bought nothing" when the cost was
+    # never spent. The per-leg record in legs.<leg>.switch_ps held the truth
+    # the whole time, which is how it was caught.
+    #
+    # A per-leg flag still wins over the blanket one: it is the more specific
+    # request, and that is the only reason to type it.
+    for blanket, per_leg in (("switch_ps", (args.complex_switch_ps,
+                                            args.water_switch_ps)),
+                             ("equil_ns", (args.complex_equil_ns,
+                                           args.water_equil_ns))):
+        val = args.switch_ps if blanket == "switch_ps" else args.equil_ns
+        if val is None:
+            continue
+        for leg, explicit in zip(("complex", "water"), per_leg):
+            if explicit is None:
+                p[f"{blanket}_{leg}"] = str(val)
+                print(f"  OVERRIDE {blanket}_{leg} = {val}  (from --"
+                      f"{blanket.replace('_', '-')} {val})")
     print(f"edge {args.edge} [{args.ff}]  tier {p['tier']}  "
           f"charge_bridge={p['is_charge_bridge']}", flush=True)
 
@@ -834,7 +864,20 @@ def main() -> None:
         "edge_id": args.edge, "ff": args.ff, "replicate": args.replicate,
         "tier": p["tier"],
         "is_charge_bridge": int(p["is_charge_bridge"]),
-        "n_switches": int(p["n_switches"]), "switch_ps": int(p["switch_ps"]),
+        "n_switches": int(p["n_switches"]),
+        # What the legs ACTUALLY ran, not what was asked for. Taken from the
+        # legs themselves, which record it per leg after the mdp is built; the
+        # plan value is used only if a leg somehow reported none. r11 and r12
+        # of A_002__A_020 wrote 200 here while running 50, and every analysis
+        # downstream believed the file.
+        "switch_ps": next((v["switch_ps"] for v in results.values()
+                           if v.get("switch_ps") is not None),
+                          int(p["switch_ps"])),
+        # Per leg, alongside equil_ns_{leg}, so an asymmetric switch length is
+        # visible without opening the legs block -- and so that the one field
+        # cannot quietly stand for two different numbers.
+        "switch_ps_complex": (results.get("complex") or {}).get("switch_ps"),
+        "switch_ps_water": (results.get("water") or {}).get("switch_ps"),
         "equil_ns": float(p["equil_ns"]),
         "equil_ns_complex": float(p.get("equil_ns_complex")
                                   or p["equil_ns"]),
