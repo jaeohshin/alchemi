@@ -50,7 +50,7 @@ push)
     git -C "$LOCAL" push ada main
     ssh "$HOST" "cd ${REMOTE} && command git log --oneline -1 && \
         echo \"   tracked files: \$(command git ls-files | wc -l)\" && \
-        echo \"   working tree : \$(command git status --porcelain | wc -l) modified\""
+        echo \"   working tree : \$(command git status --porcelain | grep -c '^ *[MADRU]') modified, \$(command git status --porcelain | grep -c '^??') untracked\""
     ;;
 pull)
     # This used to rsync straight into outputs/pmx_runs. rsync resolves a
