@@ -67,6 +67,15 @@ DT_PS = 0.002
 # failure. Anything that has actually started and then broken exits 1.
 REFUSED_BEFORE_WORK = 3
 
+# What a leg did not have to do, because an earlier attempt had already done it.
+# wall_hours measures the time this process spent, which is the cost of the run
+# only when the run started from nothing. The one finished C_heavy edge reported
+# its complex leg at 0.009 h -- 32 seconds -- because both equilibrations and
+# all 240 switches were carried over from four earlier driver restarts. The
+# result was sound and the cost was fiction, and it was about to be used to
+# size the campaign. So the summary now says which it is.
+_REUSED: list[str] = []
+
 POSE_FLOOR_NOTE = "detects a shift of ~0.2 nm, silent below ~0.15"
 
 
@@ -311,6 +320,7 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
     # step, so .gro is the completion marker.
     if (work / f"{tag}.trr").exists() and (work / f"{tag}.gro").exists() and same:
         print(f"      {tag}: already complete, reusing", flush=True)
+        _REUSED.append(tag)
         return work / f"{tag}.trr"
 
     resume = False
@@ -450,6 +460,7 @@ def switch_runs(work: Path, leg: str, direction: str, frames: list[Path],
     if done:
         print(f"      switch {direction}: reusing {done} complete dH/dl files",
               flush=True)
+        _REUSED.append(f"{direction}:{done}/{len(frames)} switches")
     if partial:
         print(f"      switch {direction}: discarded {partial} truncated dH/dl "
               f"files from an interrupted run", flush=True)
@@ -595,6 +606,7 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
 
     print(f"    leg: {leg}  ({n_frames} switches x {switch_ps} ps, {eq_ns} ns equilibration)",
           flush=True)
+    _REUSED.clear()
     t0 = time.time()
     # the two end states are independent runs -> equilibrate them side by side
     with cf.ThreadPoolExecutor(max_workers=2) as pool:
@@ -613,6 +625,12 @@ def run_leg(edge_id: str, ff: str, leg: str, plan: dict, ntomp: int, par: int,
     rev = switch_runs(work, leg, "BA", frames_b, switch_ps, ntomp, par)
     res = analyse(work, fwd, rev)
     res["wall_hours"] = round((time.time() - t0) / 3600, 3)
+    # wall_hours is a cost only if nothing was carried over from an earlier
+    # attempt. Anything else is this process's share of a cost spread over
+    # several attempts, and must not be read as the price of the leg.
+    res["wall_hours_is_cost"] = not _REUSED
+    if _REUSED:
+        res["reused_from_earlier_attempt"] = list(_REUSED)
     res["n_switches"] = n_frames
     res["replicate"] = replicate
     res["switch_ps"] = switch_ps
@@ -828,6 +846,11 @@ def main() -> None:
         "legs": {k: {kk: vv for kk, vv in v.items() if kk != "raw"}
                  for k, v in results.items()},
         "total_wall_hours": round((time.time() - t0) / 3600, 3),
+        # True only when every leg ran from nothing. Read total_wall_hours as
+        # the price of this edge only then; otherwise it is this process's
+        # share of a cost spread over several attempts.
+        "total_wall_hours_is_cost": all(
+            v.get("wall_hours_is_cost", True) for v in results.values()),
         "provenance": provenance(),
     }
     for est in ("BAR", "CGI", "JARZ"):
