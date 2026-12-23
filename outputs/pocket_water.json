@@ -1,0 +1,227 @@
+[
+  {
+    "n_water_near_lig": 72,
+    "n_surface_water_sampled": 302,
+    "surface_median_neighbours": 6.5,
+    "surface_p99_neighbours": 33.98000000000002,
+    "near_lig_max_neighbours": 48,
+    "near_lig_median_neighbours": 4.5,
+    "n_buried": 2,
+    "buried_neighbour_counts": [
+      35,
+      48
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_020/gaff2/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 80,
+    "n_surface_water_sampled": 279,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 36.43999999999994,
+    "near_lig_max_neighbours": 48,
+    "near_lig_median_neighbours": 3.5,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      48
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_020/gaff2/r1",
+    "state": 1
+  },
+  {
+    "n_water_near_lig": 73,
+    "n_surface_water_sampled": 313,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 47.639999999999986,
+    "near_lig_max_neighbours": 49,
+    "near_lig_median_neighbours": 5.0,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      49
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_020/openff230/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 71,
+    "n_surface_water_sampled": 306,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 44.74999999999994,
+    "near_lig_max_neighbours": 47,
+    "near_lig_median_neighbours": 4.0,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      47
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_020/openff230/r1",
+    "state": 1
+  },
+  {
+    "n_water_near_lig": 75,
+    "n_surface_water_sampled": 344,
+    "surface_median_neighbours": 6.5,
+    "surface_p99_neighbours": 36.56999999999999,
+    "near_lig_max_neighbours": 48,
+    "near_lig_median_neighbours": 5.0,
+    "n_buried": 2,
+    "buried_neighbour_counts": [
+      38,
+      48
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_050/gaff2/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 77,
+    "n_surface_water_sampled": 308,
+    "surface_median_neighbours": 6.0,
+    "surface_p99_neighbours": 41.79000000000002,
+    "near_lig_max_neighbours": 47,
+    "near_lig_median_neighbours": 4.0,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      47
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_050/gaff2/r1",
+    "state": 1
+  },
+  {
+    "n_water_near_lig": 75,
+    "n_surface_water_sampled": 321,
+    "surface_median_neighbours": 6.0,
+    "surface_p99_neighbours": 44.60000000000002,
+    "near_lig_max_neighbours": 49,
+    "near_lig_median_neighbours": 6.0,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      49
+    ],
+    "cavity_clusters_ge_1_water": 1,
+    "cavity_sizes_in_waters": [
+      2.73
+    ],
+    "largest_cavity_waters": 2.73,
+    "total_enclosed_empty_waters": 2.73,
+    "run": "A_002__A_050/openff230/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 75,
+    "n_surface_water_sampled": 324,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 44.07999999999993,
+    "near_lig_max_neighbours": 47,
+    "near_lig_median_neighbours": 3.0,
+    "n_buried": 2,
+    "buried_neighbour_counts": [
+      47,
+      47
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_002__A_050/openff230/r1",
+    "state": 1
+  },
+  {
+    "n_water_near_lig": 86,
+    "n_surface_water_sampled": 311,
+    "surface_median_neighbours": 6.0,
+    "surface_p99_neighbours": 33.0,
+    "near_lig_max_neighbours": 44,
+    "near_lig_median_neighbours": 5.0,
+    "n_buried": 2,
+    "buried_neighbour_counts": [
+      38,
+      44
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_018__A_035/gaff2/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 88,
+    "n_surface_water_sampled": 311,
+    "surface_median_neighbours": 6.0,
+    "surface_p99_neighbours": 35.799999999999955,
+    "near_lig_max_neighbours": 50,
+    "near_lig_median_neighbours": 5.5,
+    "n_buried": 2,
+    "buried_neighbour_counts": [
+      42,
+      50
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_018__A_035/gaff2/r1",
+    "state": 1
+  },
+  {
+    "n_water_near_lig": 70,
+    "n_surface_water_sampled": 302,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 37.99000000000001,
+    "near_lig_max_neighbours": 49,
+    "near_lig_median_neighbours": 5.5,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      49
+    ],
+    "cavity_clusters_ge_1_water": 1,
+    "cavity_sizes_in_waters": [
+      1.0
+    ],
+    "largest_cavity_waters": 1.0,
+    "total_enclosed_empty_waters": 1.0,
+    "run": "A_020__A_050/gaff2/r1",
+    "state": 0
+  },
+  {
+    "n_water_near_lig": 71,
+    "n_surface_water_sampled": 291,
+    "surface_median_neighbours": 7.0,
+    "surface_p99_neighbours": 41.40000000000009,
+    "near_lig_max_neighbours": 46,
+    "near_lig_median_neighbours": 6.0,
+    "n_buried": 1,
+    "buried_neighbour_counts": [
+      46
+    ],
+    "cavity_clusters_ge_1_water": 0,
+    "cavity_sizes_in_waters": [],
+    "largest_cavity_waters": 0.0,
+    "total_enclosed_empty_waters": 0.0,
+    "run": "A_020__A_050/gaff2/r1",
+    "state": 1
+  }
+]
