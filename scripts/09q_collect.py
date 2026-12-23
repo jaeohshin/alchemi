@@ -1,0 +1,245 @@
+#!/usr/bin/env python
+"""
+09q — Bring cluster verdicts to the desktop without ever overwriting one.
+
+The desktop is where the data is collected and analysed. Until now it was
+collected by `09i_sync_ada.sh pull`, which is
+
+    rsync -az --include='edge_summary.json' ... host:outputs/pmx_runs/ outputs/pmx_runs/
+
+and that is a loaded gun. rsync decides by size and mtime, so if two sites ever
+computed the same (edge, ff, replicate) -- by a mistake in the work split, by a
+deliberate cross-site check, or by someone running 09g by hand in the wrong
+terminal -- the newer file wins and the other number is gone, with nothing
+printed and nothing left to notice later. The analysis would then run on a
+silent mixture of two sites, which is the one failure mode that cannot be found
+afterwards from the files.
+
+So nothing is ever written over. Incoming files land in a staging tree, every
+one of them is compared against what is already here, and only runs the desktop
+does NOT have are merged. A run both sites computed is reported and left in
+staging, both copies intact, for a person to look at.
+
+    scripts/09q_collect.py                 # stage and report, change nothing
+    scripts/09q_collect.py --apply         # ...and merge the new runs only
+    scripts/09q_collect.py --no-fetch      # re-report from what is staged
+
+THE CONFLICT REPORT IS ALSO THE MEASUREMENT. Two sites computing the same run
+from identical inputs and identical seeds is how this project answers "does the
+syntax build agree with ada's" -- see notes/06. A conflict here is therefore
+not always a mistake; it is sometimes the experiment. The report prints both
+numbers, their difference, and whether that difference is inside the combined
+error, so the answer can be read straight off it either way.
+
+WHAT THIS DOES NOT DO: decide which of two conflicting numbers is right. It
+cannot. A difference inside combined error is consistent, not identical, and
+with one pair per run the test only has power against gross disagreement -- a
+real site effect smaller than the replicate spread would pass unnoticed. Taking
+several replicates per site is what gives that test teeth, and that is a
+campaign decision, not something a merge tool can arrange.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RUN_ROOT = ROOT / "outputs" / "pmx_runs"
+STAGE_ROOT = ROOT / "outputs" / "incoming"
+
+# Where results come from. Both ada and syntax write into the same /gpfs
+# checkout -- measured: 200 lock races between them, exactly one winner every
+# time -- so they are ONE source, not two, and fetching from either host sees
+# all of it. ada is named first only because it is the longer-standing alias.
+POOLS = {
+    "gpfs": (os.environ.get("ADA_HOST", "ada-jaeohshin"),
+             "/gpfs/jaeohshin/work/alchemi"),
+}
+
+# The small files worth carrying. Trajectories stay where they ran: ~0.5 GB per
+# leg, needed only by the machine that wrote them.
+WANTED = ("edge_summary.json", "results.txt", "calibration.json")
+
+# What makes two summaries the same RESULT. Wall time, core counts, host and
+# build differ between sites by definition and must not count as disagreement,
+# or every single cross-site pair would read as a conflict.
+RESULT_FIELDS = ("ddG_BAR_kcal", "ddG_BAR_err_kcal", "ddG_CGI_kcal",
+                 "ddG_JARZ_kcal", "n_switches", "switch_ps", "equil_ns")
+
+
+def sh(cmd: list[str]) -> int:
+    print("$ " + " ".join(cmd))
+    return subprocess.call(cmd, cwd=ROOT)
+
+
+def fetch(pool: str) -> int:
+    """rsync the small files into staging -- never into outputs/pmx_runs."""
+    host, remote = POOLS[pool]
+    dest = STAGE_ROOT / pool
+    dest.mkdir(parents=True, exist_ok=True)
+    cmd = ["rsync", "-az", "--info=stats1", "--include=*/"]
+    cmd += [f"--include={w}" for w in WANTED]
+    cmd += ["--exclude=*", f"{host}:{remote}/outputs/pmx_runs/", f"{dest}/"]
+    return sh(cmd)
+
+
+def runs_in(tree: Path) -> dict[str, Path]:
+    """Every run under a tree, keyed edge:ff:rN."""
+    out = {}
+    for f in tree.glob("*/*/r*/edge_summary.json"):
+        rep = f.parent.name
+        out[f"{f.parents[2].name}:{f.parents[1].name}:{rep}"] = f
+    return out
+
+
+def load(p: Path) -> dict | None:
+    try:
+        return json.loads(p.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def num(d: dict, k: str):
+    v = d.get(k)
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def compare(a: dict, b: dict) -> tuple[bool, list[str]]:
+    """Do these two summaries report the same result? And where do they differ?"""
+    diffs = []
+    for k in RESULT_FIELDS:
+        x, y = a.get(k), b.get(k)
+        if x is None and y is None:
+            continue
+        if x != y:
+            diffs.append(k)
+    return (not diffs), diffs
+
+
+def site_of(d: dict) -> str:
+    prov = d.get("provenance") or {}
+    return (prov.get("site") or prov.get("host")
+            or "unrecorded (run before provenance was kept)")
+
+
+def agreement(a: dict, b: dict) -> str:
+    """Whether two ddG values are consistent, in the only terms available."""
+    xa, xb = num(a, "ddG_BAR_kcal"), num(b, "ddG_BAR_kcal")
+    ea, eb = num(a, "ddG_BAR_err_kcal"), num(b, "ddG_BAR_err_kcal")
+    if xa is None or xb is None:
+        return "no BAR value on one side, so no comparison"
+    d = xb - xa
+    if ea is None or eb is None:
+        return f"difference {d:+.3f} kcal/mol (no error on one side)"
+    comb = math.hypot(ea, eb)
+    if comb == 0:
+        return f"difference {d:+.3f} kcal/mol (zero combined error)"
+    z = abs(d) / comb
+    verdict = "consistent" if z <= 2 else "NOT consistent"
+    return (f"difference {d:+.3f} +- {comb:.3f} kcal/mol = {z:.2f} sigma "
+            f"-> {verdict} at 2 sigma")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--apply", action="store_true",
+                    help="merge the runs the desktop does not have. Runs that "
+                         "both sites computed are never merged, with or "
+                         "without this flag.")
+    ap.add_argument("--no-fetch", action="store_true",
+                    help="report on what is already staged, fetch nothing")
+    ap.add_argument("--pool", default="gpfs", choices=sorted(POOLS))
+    opts = ap.parse_args()
+
+    if not opts.no_fetch and fetch(opts.pool) != 0:
+        print("rsync failed; nothing staged, nothing merged", file=sys.stderr)
+        return 1
+
+    stage = STAGE_ROOT / opts.pool
+    if not stage.exists():
+        print(f"nothing staged under {stage}")
+        return 0
+
+    here, there = runs_in(RUN_ROOT), runs_in(stage)
+    new, same, conflict, unreadable = [], [], [], []
+
+    for key in sorted(there):
+        inc = load(there[key])
+        if inc is None:
+            unreadable.append(key)
+            continue
+        if key not in here:
+            new.append(key)
+            continue
+        loc = load(here[key])
+        if loc is None:
+            unreadable.append(key)
+            continue
+        ok, diffs = compare(loc, inc)
+        (same if ok else conflict).append((key, loc, inc, diffs))
+
+    print(f"\n== staged from {opts.pool}: {len(there)} run(s)")
+    print(f"   {len(new)} not here yet, {len(same)} already here and agreeing, "
+          f"{len(conflict)} computed at both sites, {len(unreadable)} unreadable")
+
+    if conflict:
+        print("\n== computed at both sites -- NOT merged, both copies kept")
+        for key, loc, inc, diffs in conflict:
+            print(f"\n  {key}")
+            print(f"    here  [{site_of(loc)}]: "
+                  f"BAR {num(loc, 'ddG_BAR_kcal')} +- {num(loc, 'ddG_BAR_err_kcal')}")
+            print(f"    there [{site_of(inc)}]: "
+                  f"BAR {num(inc, 'ddG_BAR_kcal')} +- {num(inc, 'ddG_BAR_err_kcal')}")
+            print(f"    {agreement(loc, inc)}")
+            print(f"    fields that differ: {', '.join(diffs)}")
+            print(f"    the incoming copy stays at {there[key].relative_to(ROOT)}")
+        print("\n  If this pair was deliberate, it is a site comparison and the")
+        print("  line above is its result. If it was not, the work split let two")
+        print("  sites onto one run and that is the thing to fix -- not this file.")
+
+    if unreadable:
+        print(f"\n== unreadable, skipped: {', '.join(unreadable)}")
+
+    if new:
+        print(f"\n== new here" + ("" if opts.apply else " (not merged; pass --apply)"))
+        for key in new:
+            d = load(there[key]) or {}
+            v = num(d, "ddG_BAR_kcal")
+            print(f"  {key:46s} BAR {v if v is not None else '--'}"
+                  f"  [{site_of(d)}]")
+
+    merged = 0
+    if opts.apply and new:
+        for key in new:
+            src_dir = there[key].parent
+            rel = src_dir.relative_to(stage)
+            dst_dir = RUN_ROOT / rel
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            for w in WANTED:
+                s = src_dir / w
+                if s.exists():
+                    # Guarded again at the last moment: between the scan above
+                    # and here, a local worker could have finished this very
+                    # run. Cheap to check, and the whole point of this script.
+                    if (dst_dir / w).exists():
+                        print(f"  !! {rel}/{w} appeared while merging -- left alone")
+                        continue
+                    shutil.copy2(s, dst_dir / w)
+            merged += 1
+        print(f"\n== merged {merged} run(s) into outputs/pmx_runs")
+
+    if conflict:
+        print("\nexit 2: at least one run was computed at both sites")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

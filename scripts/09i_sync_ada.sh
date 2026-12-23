@@ -3,7 +3,7 @@
 # Move work between this desktop and the ada cluster (ada.kias.re.kr).
 #
 #   scripts/09i_sync_ada.sh push     # git push code and inputs to ada
-#   scripts/09i_sync_ada.sh pull     # bring per-edge verdicts back
+#   scripts/09i_sync_ada.sh pull     # bring verdicts back (via 09q, guarded)
 #   scripts/09i_sync_ada.sh status   # what ada holds, and its queue
 #   scripts/09i_sync_ada.sh verify   # confirm both sites run identical software
 #   scripts/09i_sync_ada.sh move-out A_052__A_052_q2 gaff2   # carry one edge over
@@ -53,18 +53,19 @@ push)
         echo \"   working tree : \$(command git status --porcelain | wc -l) modified\""
     ;;
 pull)
-    echo "== pulling per-edge verdicts from ${HOST}"
-    mkdir -p outputs/pmx_runs
-    # only the small files; see the note at the top
-    rsync -az --info=stats1 \
-        --include='*/' \
-        --include='edge_summary.json' \
-        --include='results.txt' \
-        --include='calibration.json' \
-        --exclude='*' \
-        "$HOST:$REMOTE/outputs/pmx_runs/" outputs/pmx_runs/
+    # This used to rsync straight into outputs/pmx_runs. rsync resolves a
+    # collision by mtime, so if two sites ever computed the same run -- a slip
+    # in the work split, a deliberate cross-site check, a stray 09g in the
+    # wrong terminal -- the newer file won and the other number was gone with
+    # nothing printed. The analysis would then run on a silent mixture of two
+    # sites, which is the one failure that cannot be found afterwards from the
+    # files. 09q stages, compares and merges only what is missing; a run both
+    # sites computed is reported with both numbers and left alone.
+    .local/alchemi_env/bin/python scripts/09q_collect.py --apply "$@"
+    rc=$?
     echo "== refreshing the README status block"
     .local/alchemi_env/bin/python scripts/10_status.py
+    exit $rc
     ;;
 status)
     echo "== remote tree"
