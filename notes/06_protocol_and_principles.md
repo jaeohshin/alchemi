@@ -677,6 +677,45 @@ sits with the claim rather than with the status quo.
 
 ---
 
+## An open defect: A_033 edges die with CUDA error 700 (2026-12-23)
+
+`A_029__A_033` and `A_005__A_033` both died about one minute into
+equilibration with
+
+    gmx::InternalError: Freeing of the device buffer failed.
+    CUDA error #700 (cudaErrorIllegalAddress)
+
+while `A_005__A_029`, started at the same moment with the same binary on the
+same node, ran on untroubled. Recorded here because A_033 touches **5 of 108
+edges**, the charge bridge `A_033__A_048` among them.
+
+**What is known.** The topology is not broken: `A_029__A_033`'s own `eq0.tpr`
+ran 2000 steps clean with `-nb cpu -pme cpu -bonded cpu`. So the fault is in a
+GPU kernel or in the GPU context, not in the system being simulated.
+
+**Two live hypotheses, and the honest state is that they are not yet
+separated.**
+
+1. *The topology meets a GPU kernel bug.* Both failures share A_033; the two
+   edges that survived do not.
+2. *Concurrency, not chemistry.* Both failures were on syn04 at a moment when
+   up to seven of this project's jobs were on that node, each starting its own
+   `nvidia-cuda-mps-control -d`. 09h's own comment already flags multi-daemon
+   MPS on a shared node as untested, and an illegal memory access is exactly
+   what a confused MPS context produces. Two of four concurrent jobs failing,
+   and the two that failed happening to be the A_033 ones, fits this equally
+   well.
+
+The correlation with A_033 is suggestive and is **not** evidence until the
+second hypothesis is excluded -- four jobs is a small enough sample that
+"the two that failed" and "the two with A_033" coinciding is unremarkable.
+
+**Tests queued.** A single job running the same `eq0.tpr` under four offload
+settings (`all_gpu`, `-bonded cpu`, `-pme cpu -bonded cpu`, all CPU), and a
+straight resubmission of both edges. If `all_gpu` runs clean on its own, that
+points at concurrency; if it reproduces alone, at the kernel. Both are behind
+the 8-GPU QOS cap and will start as the current edges finish.
+
 ## Conformance table
 
 Reference = Gapsys 2020 unless noted.
