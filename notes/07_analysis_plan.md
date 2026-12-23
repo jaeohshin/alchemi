@@ -389,3 +389,77 @@ reverse leg, the hypothesis as stated is wrong.
   and 99 network rows, and refuses to write anything when validation fails.
 - **A third open choice the dry run created**: `--network-ddg
   {measured, from-mle}`, §5b. Not decided.
+
+---
+
+## 5d. State-B minimisation — registered 2026-12-23, before the runs land
+
+**The defect.** `configs/em.mdp` has no free-energy section, so the single
+minimisation 09a runs evaluates **state A only**. Every atom that is a dummy in
+A but real in B keeps the geometry the hybrid-topology build gave it, relaxed
+against an interaction that is switched off. `eq1` is then handed that
+structure and asked to start state B from it. Read straight out of the runs'
+own output: `em.log: free-energy = no`, `eq1.log: free-energy = yes,
+init-lambda = 1`.
+
+**What it costs today.** `A_029__A_033` and `A_005__A_033` die outright —
+state A runs its full 6 ns, state B dies at step 0 (T = 1.9e6 K, *pressure
+scaling more than 1%, mu: 32356.9*). And the protocol cannot see it coming: the
+state-A Fmax is **472.36** on the edge that dies against **472.58** on
+`A_005__A_029`, which runs fine. Nothing we compute distinguishes them.
+
+**The change under test.** `09a --minimise-end-states` (default **off**,
+commit `026133b`) runs a second minimisation at λ=1 with the soft-core settings
+copied from `pmx_eq.mdp`, and writes `em1.gro` beside `em.gro`. `em.gro` is
+untouched, so state A starts exactly where it always did; 09b starts eq1 from
+`em1.gro` when the file exists and from `em.gro` when it does not, so the 11
+finished runs and every in-flight resume are unaffected.
+
+Verified on the committed code path before any GPU time was spent
+(`buildcmp/bstate25`, CPU only): converges to Fmax < 500 in **913 steps**,
+Epot −6.6009e5, and state B then completes step 0 at **T = 296.3 K** with
+**0** occurrences of *Constraint error in algorithm*, against 1 from the
+A-minimised structure.
+
+**The runs** — SLURM array `502721`, all gaff2, all on exempt replicates so
+nothing can collide with the campaign:
+
+| run | replicates | what it tests |
+|---|---|---|
+| `A_002__A_020` | 8, 9 | harmlessness on a clean edge |
+| `A_020__A_050` | 7, 8 | whether it removes the complex-reverse drift |
+| `A_029__A_033` | 7 | whether it fixes the edge that dies |
+
+**Predictions, ranked, written before the numbers exist:**
+
+1. **`A_029__A_033` r7 completes.** Strongest and least escapable: the edge
+   dies at step 0 today. If this fails the diagnosis is wrong or incomplete.
+2. **`A_002__A_020` r8/r9 agree with the flag-off distribution.** Six runs give
+   mean −0.607, **SD 0.207**, SEM 0.093. Two new runs have SEM 0.146, so the
+   difference of means carries 0.173; the prediction is **|Δ| < 0.35
+   kcal/mol**. A clean edge's state B should already be near its own minimum,
+   so there should be little left to relax.
+3. **`A_020__A_050` r7/r8 lose the complex-reverse drift.** Measured on r1:
+   **4.16σ** (and halves 4.3σ, discard scan 4.79 kJ/mol). The prediction is
+   that it falls below the 2σ flag threshold, and that ΔΔG moves from the
+   measured **+2.691 ± 0.552** toward the cycle-closure prediction **+1.917 ±
+   0.372**.
+
+**What this cannot settle.** Two replicates per arm. A null on (2) means *no
+shift larger than about 0.35 kcal/mol*, not *no shift* — and that is the arm
+that decides whether adopting the flag would force the finished runs to be
+re-run. Prediction (3) is a **different mechanism** from §5c: that hypothesis
+was slow state-B *equilibration*, this one is a bad state-B *starting
+structure*. They are not the same claim and both can be false — the
+independent `dV/dλ` check already failed to support §5c, and the largest
+state-B drift in that check (`A_018__A_035`, +11.45 kJ/mol/ns) sits on a clean
+edge.
+
+**What would refute adoption even if all three predictions hold.** A shift
+larger than 2σ on the harmlessness arm. That would mean the flag changes clean
+edges as well as broken ones, and network-wide adoption would require
+re-running all 11 finished runs rather than only the A_033 edges.
+
+**Not adopted.** The flag is off. Whether it becomes the protocol, and whether
+the finished runs are re-run, are the user's calls once these five numbers
+exist.
