@@ -1391,3 +1391,28 @@ velocity seed, and section 5i's lesson was not to read one run. If it fails
 again the remedy is known and A2 gains its second independent edge. Running it
 with the flag now would measure the cost of a variant nobody has adopted and
 confound the one number the test exists for.
+
+### 5o addendum — the tier-B retry failed again, differently
+
+`A_036__A_043` r11 was resubmitted at plan settings and failed again, after
+**71 seconds**, reported by SLURM as `COMPLETED 0:0` and by 09g correctly as
+`FAILED (exit 1) after 1 min`. The complex leg was reused intact (0.02 h, BAR
+-344.88 kJ/mol, identical), so only the water leg ran.
+
+**It is not the same failure.** First attempt: eq0 completed 6 ns, then **eq1**
+exploded with LINCS at step 4 from a state-A minimum. Second attempt: **eq0**
+itself died with **CUDA error #717 (cudaErrorInvalidAddressSpace)** before it
+had run. Different end state, different mechanism.
+
+So the question section 5o set out to answer -- is the eq1 explosion
+reproducible? -- is **still unanswered**, because the second attempt never
+reached eq1. What the second failure did do is add evidence to the separate
+open CUDA defect in `notes/06`, where it fits neither standing hypothesis: the
+edge contains no A_033, and it was the only one of our jobs on its node.
+
+`A_036__A_043` has now cost **3.4 h** and failed twice. The tier-B cost figure
+still rests on the complex leg alone (2.90 h measured) with the water leg
+extrapolated. Resubmitted once more; if the third attempt reaches eq1 and
+explodes there, the reproducibility question is answered and A2 gains its second
+independent edge. If it dies in eq0 again, the CUDA defect is the thing blocking
+this measurement and not the protocol.

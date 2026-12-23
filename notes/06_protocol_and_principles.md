@@ -1471,6 +1471,38 @@ The correlation with A_033 is suggestive and is **not** evidence until the
 second hypothesis is excluded -- four jobs is a small enough sample that
 "the two that failed" and "the two with A_033" coinciding is unremarkable.
 
+**New evidence, 2026-12-24 04:05, and it fits neither hypothesis as stated.**
+`A_036__A_043` -- a `B_extended` edge with **no A_033 in it** -- died in its
+water leg's eq0 after 71 seconds:
+
+    CUDA error #717 (cudaErrorInvalidAddressSpace): operation not supported
+    on global/shared address space
+    WARNING: Could not free page-locked memory. An unhandled error from a
+    previous CUDA operation was detected.
+
+Same family as the 700s: an address fault surfacing when a device buffer is
+touched. Against the two hypotheses:
+
+- **Hypothesis 1 (the A_033 topology) does not cover it.** This edge shares no
+  species with A_033. Whatever this is, it is not specific to that ligand.
+- **Hypothesis 2, in the form it was written -- many of OUR MPS daemons on one
+  node -- does not cover it either.** `sacct` puts 504021_1 alone on **syn07**:
+  the other five of our jobs were on syn05 and syn06, and 504023_1 only arrived
+  at 04:05:25, nineteen seconds *after* this one ended. One job, one daemon.
+- **The node was busy with other people's work**, though: `scontrol show node
+  syn07` reports `gres/gpu=7` of 7 allocated and 56 of 64 CPUs. So "a shared
+  node under load" survives; "our own concurrency" does not.
+- **syn07 is not simply broken.** 504023_1 started on it 19 seconds later, same
+  binary, and is running.
+
+So the honest state is worse than before: a CUDA address fault has now appeared
+on two unrelated topologies, under both high and low concurrency of our own, on
+two different nodes, with a healthy run on the same node immediately afterwards.
+The one thing all four failures share is **MPS**, which 09h's own comment
+already flags as untested on a shared node. That is now the hypothesis worth
+testing, and it is testable cheaply: re-run the same `eq0.tpr` with the MPS
+daemon not started.
+
 **A third hypothesis, checked and dismissed.** Every job on the node reports
 `MPS serving CUDA_VISIBLE_DEVICES=0`, and the failing mdrun carried
 `-pin on -pinoffset 0 -pinstride 1` while GROMACS printed *"Overriding thread
