@@ -271,7 +271,7 @@ def write_co_ion_restraint(work: Path) -> None:
 
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
               box_d: float | None = None, coion_restraint: bool = False,
-              replicate: int = 1) -> Path:
+              replicate: int = 1, minimise_end_states: bool = False) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
     is_bridge = int(edge["is_charge_bridge"])
@@ -378,15 +378,67 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
              "-p", "topol.top", "-o", "em.tpr", "-maxwarn", "2"], cwd=work)
     run_gmx(["mdrun", "-deffnm", "em", "-ntmpi", "1", "-ntomp", "8"], cwd=work)
 
+    epot, fmax = read_em_log(work / "em.log")
+    n_atoms = int((work / "em.gro").read_text().splitlines()[1])
+    print(f"  [{leg}] EM done: {n_atoms} atoms, Epot = {epot}, Fmax = {fmax}")
+
+    if minimise_end_states:
+        minimise_state_b(work, leg)
+    return work
+
+
+def read_em_log(log: Path) -> tuple[str | None, str | None]:
     epot = fmax = None
-    for line in (work / "em.log").read_text().splitlines():
+    for line in log.read_text().splitlines():
         if "Potential Energy" in line:
             epot = line.split("=")[-1].strip()
         if "Maximum force" in line:
             fmax = line.split("=")[-1].strip().split()[0]
-    n_atoms = int((work / "em.gro").read_text().splitlines()[1])
-    print(f"  [{leg}] EM done: {n_atoms} atoms, Epot = {epot}, Fmax = {fmax}")
-    return work
+    return epot, fmax
+
+
+# The free-energy block appended to em.mdp for the state-B minimisation. The
+# soft-core settings must be the ones the equilibration will use, or the
+# structure would be minimised on a different potential from the one it is
+# then simulated on -- they are copied from configs/pmx_eq.mdp.
+B_STATE_EM = """
+; ---- appended by 09a --minimise-end-states: minimise state B, not state A ----
+free-energy             = yes
+init-lambda             = 1
+delta-lambda            = 0
+sc-alpha                = 0.3
+sc-coul                 = yes
+sc-power                = 1
+sc-sigma                = 0.25
+nstdhdl                 = 0
+"""
+
+
+def minimise_state_b(work: Path, leg: str) -> None:
+    """Minimise the hybrid topology a second time at lambda = 1, writing em1.gro.
+
+    The default minimisation runs with free-energy = no, which means GROMACS
+    evaluates state A only: every atom that is a dummy in A but real in B keeps
+    whatever geometry the ligand transformation gave it, relaxed against an
+    interaction that is switched off.  The equilibration at lambda = 1 is then
+    handed that structure and has to start state B from it.  Measured on
+    A_029__A_033 that is fatal (Constraint error in algorithm Lincs at step 0,
+    T = 1.9e6 K), and the state-A minimisation cannot see it: Fmax came out
+    472.36 against 472.58 for an edge that runs fine.
+
+    This leaves em.gro exactly as it was -- state A's starting structure is
+    unchanged, bit for bit -- and adds em1.gro beside it.  09b uses em1.gro for
+    eq1 when it exists and falls back to em.gro when it does not, so runs built
+    before this flag existed are untouched.
+    """
+    (work / "em_stateB.mdp").write_text(
+        (CFG_DIR / "em.mdp").read_text().rstrip() + "\n" + B_STATE_EM)
+    run_gmx(["grompp", "-f", "em_stateB.mdp", "-c", "em.gro", "-r", "em.gro",
+             "-p", "topol.top", "-o", "em1.tpr", "-maxwarn", "2"], cwd=work)
+    run_gmx(["mdrun", "-deffnm", "em1", "-ntmpi", "1", "-ntomp", "8"], cwd=work)
+    epot, fmax = read_em_log(work / "em1.log")
+    print(f"  [{leg}] state-B EM done: Epot = {epot}, Fmax = {fmax} "
+          f"-> em1.gro (eq1 will start from this, not em.gro)")
 
 
 def main() -> None:
@@ -411,6 +463,15 @@ def main() -> None:
                     help="solvent buffer in nm passed to editconf -d; default "
                          "1.0 complex / 1.2 water, widened to 1.3 / 1.4 for "
                          "charge bridges (see 09e_check_finite_size.py)")
+    ap.add_argument("--minimise-end-states", action="store_true",
+                    help="minimise state B as well as state A, writing em1.gro "
+                         "beside em.gro for 09b to start eq1 from. OFF by "
+                         "default: this changes the starting structure of every "
+                         "lambda=1 equilibration, so turning it on makes a run "
+                         "incomparable with the 11 already finished. It is here "
+                         "to be measured, not yet to be adopted. Without it the "
+                         "default minimisation runs free-energy = no and relaxes "
+                         "state A only, which kills the A_033 edges outright.")
     args = ap.parse_args()
 
     edges = {r["edge_id"]: r for r in csv.DictReader((NET_DIR / "edges.csv").open())}
@@ -423,7 +484,8 @@ def main() -> None:
           f"charge_bridge={edge['is_charge_bridge']}")
     for leg in legs:
         setup_leg(edge, args.ff, leg, args.force, args.box_d,
-                  args.coion_restraint, replicate=args.replicate)
+                  args.coion_restraint, replicate=args.replicate,
+                  minimise_end_states=args.minimise_end_states)
 
 
 if __name__ == "__main__":

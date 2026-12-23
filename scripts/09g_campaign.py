@@ -404,7 +404,9 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
         with logfile.open("a") as log:
             log.write(f"\n===== {now()} on {opts.site} "
                       f"(attempt {job['failures'] + 1}) =====\n")
-            rc = step("09a_setup_pmx_edge.py", common, log)
+            setup_args = (["--minimise-end-states"]
+                          if opts.minimise_end_states else [])
+            rc = step("09a_setup_pmx_edge.py", common + setup_args, log)
             if rc == 0:
                 rc = step("09b_run_pmx_edge.py", common + opts.run_args, log)
             if rc == 0:
@@ -505,6 +507,12 @@ def main() -> None:
                     help="do not delete trajectories after a run finishes")
     ap.add_argument("--dry-run", action="store_true",
                     help="with --tidy-all, report what would be freed")
+    ap.add_argument("--minimise-end-states", action="store_true",
+                    help="pass --minimise-end-states to 09a, so state B is "
+                         "minimised too and eq1 starts from em1.gro. OFF by "
+                         "default; it is under test, not adopted. A run already "
+                         "built without it keeps its structures unless rebuilt "
+                         "with --force.")
     ap.add_argument("run_args", nargs="*",
                     help="extra arguments passed straight to 09b, after --; "
                          "e.g. -- --ntomp 2 --reserve-cores 4")

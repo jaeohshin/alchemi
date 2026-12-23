@@ -280,9 +280,24 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
     # under a 12 ns plan would silently deliver 6 ns of sampling with 12 ns of
     # frame spacing.
     gen_seed, ld_seed = seeds if seeds else (-1, -1)
+
+    # Which minimised structure this end state starts from.  09a writes em.gro
+    # (state A minimised, free-energy = no) always, and em1.gro (state B
+    # minimised at lambda = 1) only under --minimise-end-states.  So the file
+    # decides, not a flag here: an edge built without the flag has no em1.gro
+    # and runs exactly as every finished run did.
+    start = "em.gro"
+    if state == 1 and (work / "em1.gro").exists():
+        start = "em1.gro"
+
     want = {"eq_ns": eq_ns, "nsteps": nsteps, "nstframe": nstframe,
             "n_frames": n_frames, "state": state,
             "gen_seed": gen_seed, "ld_seed": ld_seed}
+    # Recorded only when it is not the default, so that params files written
+    # before em1.gro existed still compare equal and in-flight runs are not
+    # discarded; a partial run that acquires an em1.gro correctly is.
+    if start != "em.gro":
+        want["start"] = start
     pfile = work / f"{tag}.params.json"
     try:
         have = json.loads(pfile.read_text()) if pfile.exists() else None
@@ -325,7 +340,10 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
                    "GENVEL": "yes", "CONTINUATION": "no",
                    "GENSEED": str(gen_seed), "LDSEED": str(ld_seed)})
         fix_tc(mdp, leg, nstdhdl="0")
-        run([str(GMX), "grompp", "-f", mdp.name, "-c", "em.gro", "-r", "em.gro",
+        if start != "em.gro":
+            print(f"      {tag}: starting from {start} (state B was minimised)",
+                  flush=True)
+        run([str(GMX), "grompp", "-f", mdp.name, "-c", start, "-r", start,
              "-p", "topol.top", "-n", "index.ndx", "-o", f"{tag}.tpr",
              "-maxwarn", "4"], cwd=work)
         pfile.write_text(json.dumps(want, indent=2))
