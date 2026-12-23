@@ -65,6 +65,10 @@ equilibration interrupted at 116.2 ps resumed to exactly 26 frames at a uniform
 
 ## Principle 3 — The two sites run identical software, and an edge can move between them mid-flight
 
+**Three sites now, and "the two sites" below is out of date in one important
+way: ada and syntax are not two sites but one pool.** See "Three sites, two
+pools" at the end of this principle.
+
 Sites: this desktop (`/data/work/alchemi`, Ryzen 9 9950X, 1× RTX 4090) and the
 ada cluster (`ada.kias.re.kr`, `/gpfs/jaeohshin/work/alchemi`, EPYC 7543, 16
 RTX 4090s on `ada-001`–`003` plus 6 RTX 6000s on `ada-004`, all under SLURM).
@@ -128,6 +132,88 @@ but mdrun may object to the build difference. Until an edge has actually been
 carried across and finished, move edges **between** stages, not during one.
 
 ---
+
+## Three sites, two pools (measured 2026-12-23)
+
+`syntax` joined ada and the desktop. The thing that matters for correctness is
+not how many sites there are but **how many pools** — a pool being a set of
+workers that can see each other's locks:
+
+| pool | sites | runs live in | keeps workers apart by |
+|---|---|---|---|
+| `gpfs` | ada, syntax | `/gpfs/jaeohshin/work/alchemi` | the per-run `mkdir` lock, which works |
+| `desktop` | the desktop | `/data/work/alchemi` | nothing the other pool can see |
+
+ada and syntax share `/gpfs`, so **the lock does keep them apart, and this was
+measured rather than assumed**: 200 rounds in which both hosts raced to `mkdir`
+the same directory at the same instant gave **exactly one winner every round**
+(ada 79, syntax 121, losses mirroring exactly), and in **all 200** the loser
+could immediately read the winner's `owner.json` — 0 missing, 0 empty. There is
+no stale-attribute window on this filesystem, so no shard is needed between ada
+and syntax. Only the desktop needs partitioning, and
+`configs/work_split.json` is where that is written down.
+
+The pool is **derived** — from the filesystem the runs sit on, in both
+`00f_env.sh` (`ALCHEMI_POOL`) and `09g` (`pool_id()`) — not declared as a list
+of hostnames, because the filesystem is exactly what decides lock visibility and
+a hostname list is wrong the first time a node is renamed.
+
+**The collection step was the real hazard, not the queue.** `09i pull` was an
+`rsync` straight into `outputs/pmx_runs`. rsync resolves a collision by mtime,
+so two sites computing one run meant the newer file won and the other number
+was gone with nothing printed — and the analysis would then be running on a
+silent mixture of two sites, which cannot be reconstructed afterwards from the
+files. `09q_collect.py` stages, compares and merges only what is missing; a run
+both pools computed is never merged, and both copies are kept.
+
+## Does the syntax build agree with ada's? (measured 2026-12-23)
+
+`/gpfs` carries two GROMACS 2025.6 builds from the same source: `gromacs-2025.6`
+(sm_89 only, ada's) and `gromacs-2025.6-multi` (sm_75/80/86/89/90). syntax has
+no sm_89 card, so the question had to be answered before syntax could be used
+at all. Single-point energies (`-nsteps 0`) were used because they carry **no
+sampling noise** — any disagreement is the software, not statistics.
+
+| comparison | Potential (kJ/mol) | difference |
+|---|---|---|
+| sm_89 build vs multi build, **same node, CPU path** | −656072.875000 / −656072.875000 | **bitwise identical, all 11 terms** |
+| same build, GPU vs CPU | −656077.81 / −656072.88 | 5 kJ/mol (7.6e-6) |
+| multi build, A10 vs A100 GPU | −656077.81 / −656075.88 | 2 kJ/mol (3.0e-6) |
+
+The one term that was not bitwise equal between the builds, `Coul.-recip.` at
+9e-8 relative, **agreed bitwise between the same two builds on the other node** —
+so that is CPU PME thread-summation order, not the build. The build difference
+is four orders of magnitude below the GPU-vs-CPU difference the protocol
+already lives with.
+
+That is the **software** settled, and it is why both gpfs sites were moved onto
+the multi build: it makes ada and syntax bit-for-bit the same software, which is
+what this principle asks for and which the sm_89-only build cannot give.
+
+**What this does NOT answer:** whether GPU architecture reaches ΔΔG. A
+single-point energy is not a free energy, and a 3e-6 relative perturbation of a
+total potential says nothing directly about a 0.17 kcal/mol edge error. That is a
+statistical question, and its null is the replicate spread, not zero — so it is
+being answered by running the same edge at both sites with identical inputs and
+identical seeds (`A_002__A_020:gaff2`, desktop r1 against syntax r1) alongside
+syntax replicates 4–7 to measure the seed-to-seed spread that any site
+difference has to be judged against. **One pair has power only against gross
+disagreement**; a real site effect smaller than the replicate spread would pass
+unnoticed, which is why the spread is being measured at the same time.
+
+Every `edge_summary.json` now carries a `provenance` block — site, host, gmx
+path, and a fingerprint of only those `--version` fields that can change a
+number. Not the whole banner: it also prints build host and date, which would
+make two identical builds look different.
+
+**The trap that nearly cost the first syntax runs:** pmx's mutation force fields
+are installed into *a* GROMACS `share/gromacs/top`, and with two builds on gpfs
+`00e` was putting them in the one nobody runs. Every topology this project
+writes begins `#include "amber14sbmut.ff/forcefield.itp"`, so that is the same
+failure that cost ada 32 edges in under two minutes. `00e` now follows
+`ALCHEMI_GMX`. Likewise `00f_env.sh` decided the site by "has modules and
+`/opt/ohpc/pub/cuda/12.9.1`" — which syntax also satisfies, so syntax would have
+called itself ada and reached for the build that cannot run there.
 
 ## Principle 4 — Record the reason, not just the result
 
