@@ -751,6 +751,693 @@ sits with the claim rather than with the status quo.
 
 ---
 
+## DIAGNOSED: the A_033 edges die because only state A is ever minimised (2026-12-23)
+
+Five of 108 edges touch A_033, the charge bridge `A_033__A_048` among them, and
+all of the ones tried have failed. The cause is now established, and it is not
+specific to A_033 -- A_033 is only where it bites.
+
+**What was seen.** `A_029__A_033` and `A_005__A_033` failed under gaff2 with
+`CUDA error #700 (cudaErrorIllegalAddress)` one minute in, and again under
+openff230 with a listed 1-4 interaction at 8711 nm, 51 minutes in. Different
+force field, different stage, different error. `eq1.log` for the openff230 run
+is 20 KB against `eq0.log`'s 425 KB: state A equilibrated for its full 6 ns
+while **state B died at step 0** -- `pressure scaling more than 1%, mu: 32356.9`,
+temperature 1.88e6 K, pressure 1.7e7 bar.
+
+**Two wrong explanations, both discarded by measurement.** The failures all
+landed on syn04, which made the node the obvious suspect -- but three non-A_033
+edges completed on syn04 in the same window. Concurrent MPS daemons were the
+next suspect, and the thread-affinity story that went with it was checked and
+found not to be happening at all (see the measurement in the pinning note). The
+fault follows the *edge*, across two force fields and two nodes.
+
+**The root cause, read out of the runs' own output.**
+
+    em.log : free-energy = no
+    eq1.log: free-energy = yes,  init-lambda = 1
+
+`configs/em.mdp` has no free-energy section, so the minimisation relaxes
+**state A only**. `eq1` is then handed that structure and asked to run state B
+from it. Nothing in the protocol ever relaxes state B, and nothing ever checks
+it.
+
+**Confirmed by a controlled comparison** -- the same zero-step evaluation in
+state B, on the structure `eq1` is actually given, same node and same binary:
+
+| edge | state B on the A-minimised structure | A-state EM Fmax |
+|---|---|---|
+| `A_029__A_033` (fails in production) | **Constraint error in algorithm Lincs at step 0** | 472.36 |
+| `A_005__A_029` (runs fine in production) | completes step 0, normal energies | 472.58 |
+
+**The A state is indistinguishable between them.** Both minimise to Fmax ~472.
+There is no quantity the current protocol computes that could tell a healthy
+edge from one about to destroy itself -- which is why this cost four runs and
+about two GPU-hours before anyone looked.
+
+**The remedy, tested rather than assumed.** Minimising at lambda = 1 before
+equilibrating state B:
+
+| starting structure | state B at step 0 |
+|---|---|
+| A-minimised (current) | constraint error, run dies |
+| **B-minimised** (EM with `free-energy = yes, init-lambda = 1`) | completes: T = 299.39 K, Epot -6.611e5, Constr. rmsd 3.5e-6 |
+
+The B-state EM itself converges without trouble -- Fmax < 500 in 485 steps, to a
+potential of -6.6124e5, slightly *below* the A-state minimum. So the fix is
+cheap, and it is a few hundred steps per leg.
+
+**NOT APPLIED.** Adding an end-state minimisation changes the protocol for every
+edge in the network, including the 11 runs already finished, and this project
+does not change a protocol parameter on the strength of one investigation. It
+is the user's call. What is recorded here is the evidence and a tested remedy,
+not a decision.
+
+**One loose end.** Why the gaff2 run reported a CUDA illegal address rather than
+a constraint error is unexplained. The most likely reading is the same
+divergence reaching a GPU kernel before the constraint check reported, but that
+has not been shown, and the four-offload diagnostic queued to test it is still
+behind the GPU cap. It does not change the diagnosis: the B state is strained
+at step 0 under both force fields.
+
+## Resumption is only half achieved for the equilibration pair (seen 2026-12-23)
+
+Principle 2 says an interruption must be resumable. For the two end states run
+concurrently, it currently is for one of them and not the other. Stopping the
+desktop driver with SIGTERM while `A_002__A_050:openff230:r1` was equilibrating
+left:
+
+- `eq0.cpt` written, `eq0.log` carrying its full timing table -- it stopped
+  gracefully and resumes with `-cpi -append`, losing nothing;
+- `eq1.cpt` absent, `eq1.log` ending at *"Received the TERM signal, stopping
+  within 80 steps"* -- it was cut off before it could finish those steps and
+  write the checkpoint.
+
+09b then does the right thing with that: the resume decision is per leg, so
+`eq0` resumes and `eq1` falls to the `elif` branch, which discards the partial
+run and starts it again. Nothing is corrupted and no sampling is double
+counted. **The cost is the elapsed time of the second leg, every time the
+driver is stopped** -- here about 14 minutes, but it scales with how far in the
+interruption lands and could be an hour on a long equilibration.
+
+Not acted on, and not urgent: correctness is fine, only time is lost. Worth
+fixing when convenient, by letting both mdruns finish their graceful stop
+before the parent exits rather than racing them.
+
+## Three sites, two pools (measured 2026-12-23)
+
+`syntax` joined ada and the desktop. The thing that matters for correctness is
+not how many sites there are but **how many pools** — a pool being a set of
+workers that can see each other's locks:
+
+| pool | sites | runs live in | keeps workers apart by |
+|---|---|---|---|
+| `gpfs` | ada, syntax | `/gpfs/jaeohshin/work/alchemi` | the per-run `mkdir` lock, which works |
+| `desktop` | the desktop | `/data/work/alchemi` | nothing the other pool can see |
+
+ada and syntax share `/gpfs`, so **the lock does keep them apart, and this was
+measured rather than assumed**: 200 rounds in which both hosts raced to `mkdir`
+the same directory at the same instant gave **exactly one winner every round**
+(ada 79, syntax 121, losses mirroring exactly), and in **all 200** the loser
+could immediately read the winner's `owner.json` — 0 missing, 0 empty. There is
+no stale-attribute window on this filesystem, so no shard is needed between ada
+and syntax. Only the desktop needs partitioning, and
+`configs/work_split.json` is where that is written down.
+
+The pool is **derived** — from the filesystem the runs sit on, in both
+`00f_env.sh` (`ALCHEMI_POOL`) and `09g` (`pool_id()`) — not declared as a list
+of hostnames, because the filesystem is exactly what decides lock visibility and
+a hostname list is wrong the first time a node is renamed.
+
+**The collection step was the real hazard, not the queue.** `09i pull` was an
+`rsync` straight into `outputs/pmx_runs`. rsync resolves a collision by mtime,
+so two sites computing one run meant the newer file won and the other number
+was gone with nothing printed — and the analysis would then be running on a
+silent mixture of two sites, which cannot be reconstructed afterwards from the
+files. `09q_collect.py` stages, compares and merges only what is missing; a run
+both pools computed is never merged, and both copies are kept.
+
+## Does the syntax build agree with ada's? (measured 2026-12-23)
+
+`/gpfs` carries two GROMACS 2025.6 builds from the same source: `gromacs-2025.6`
+(sm_89 only, ada's) and `gromacs-2025.6-multi` (sm_75/80/86/89/90). syntax has
+no sm_89 card, so the question had to be answered before syntax could be used
+at all. Single-point energies (`-nsteps 0`) were used because they carry **no
+sampling noise** — any disagreement is the software, not statistics.
+
+| comparison | Potential (kJ/mol) | difference |
+|---|---|---|
+| sm_89 build vs multi build, **same node, CPU path** | −656072.875000 / −656072.875000 | **bitwise identical, all 11 terms** |
+| same build, GPU vs CPU | −656077.81 / −656072.88 | 5 kJ/mol (7.6e-6) |
+| multi build, A10 vs A100 GPU | −656077.81 / −656075.88 | 2 kJ/mol (3.0e-6) |
+
+The one term that was not bitwise equal between the builds, `Coul.-recip.` at
+9e-8 relative, **agreed bitwise between the same two builds on the other node** —
+so that is CPU PME thread-summation order, not the build. The build difference
+is four orders of magnitude below the GPU-vs-CPU difference the protocol
+already lives with.
+
+That is the **software** settled, and it is why both gpfs sites were moved onto
+the multi build: it makes ada and syntax bit-for-bit the same software, which is
+what this principle asks for and which the sm_89-only build cannot give.
+
+### The statistical half, answered 2026-12-23: no detectable site effect
+
+`A_002__A_020` [gaff2], the same edge with identical inputs and identical seeds,
+run on the desktop (RTX 4090, AVX_512, the desktop build) and on syntax (A10,
+AVX2_256, the multi build, `gmx_build_id c9a832a7b104`), with four further
+syntax replicates to supply the null:
+
+| run | ΔΔG BAR | err | wall |
+|---|---|---|---|
+| desktop r1 | −0.698 | 0.174 | 2.13 h |
+| syntax r1 | −0.332 | 0.160 | 2.57 h |
+| syntax r4 | −0.550 | 0.188 | 2.69 h |
+| syntax r5 | −0.906 | 0.170 | 2.73 h |
+| syntax r6 | −0.588 | 0.181 | 2.40 h |
+| syntax r7 | −0.657 | 0.152 | 2.74 h |
+
+No QC flags on any of the six. Syntax's own spread: mean −0.607, **SD 0.207**,
+SEM 0.093, range −0.906 to −0.332.
+
+**The desktop value sits 0.44 replicate SD from the syntax mean.** There is no
+site effect to see.
+
+**Why the control was the whole experiment.** The paired r1-against-r1
+comparison on its own reads **+0.366 ± 0.236 = 1.55 sigma** — marginal, and
+easy to write up as a possible site effect. The replicate spread shows it is
+nothing: syntax's five replicates span 0.574 kcal/mol by themselves, 1.6x that
+paired difference. A one-pair site comparison, which is what this would have
+been without r4-r7, has no usable null and should not be trusted in either
+direction.
+
+**A second result, free, and the project's first measurement of it: the
+reported error understates the run-to-run spread by about a fifth.** Replicate
+SD 0.207 against a mean reported BAR error of 0.170 on the same runs — a ratio
+of **1.22**. This is the quantity Baumann et al. 2021 say the bootstrap
+understates, and it had never been measured here on a tier-A edge. One edge,
+five replicates, so the ratio itself carries real uncertainty; it is a first
+number, not a correction factor to apply.
+
+**Third, a correction to this project's own capacity estimate.** The A10 was
+benchmarked at 143.4 ns/day against the desktop 4090's 254.7, i.e. 0.56x, and
+that number was used to size the campaign. Measured on whole edges it is far
+better: 2.63 h mean on syntax against 2.13 h on the desktop, a ratio of 1.23,
+so **about 0.81x of a desktop GPU per edge, not 0.56x**. The benchmark measured
+equilibration, which is GPU-bound; a whole edge is dominated by switching,
+where GROMACS computes the perturbed non-bonded forces on the CPU and syntax's
+64-core EPYC nodes compete better. Not a controlled hardware comparison -- the
+two sites ran at par=6 and par=5 respectively -- but it is the ratio that
+actually governs how long the campaign takes, and the old figure was
+pessimistic by 45%.
+
+**What this does NOT answer:** whether GPU architecture reaches ΔΔG. A
+single-point energy is not a free energy, and a 3e-6 relative perturbation of a
+total potential says nothing directly about a 0.17 kcal/mol edge error. That is a
+statistical question, and its null is the replicate spread, not zero — so it is
+being answered by running the same edge at both sites with identical inputs and
+identical seeds (`A_002__A_020:gaff2`, desktop r1 against syntax r1) alongside
+syntax replicates 4–7 to measure the seed-to-seed spread that any site
+difference has to be judged against. **One pair has power only against gross
+disagreement**; a real site effect smaller than the replicate spread would pass
+unnoticed, which is why the spread is being measured at the same time.
+
+Every `edge_summary.json` now carries a `provenance` block — site, host, gmx
+path, and a fingerprint of only those `--version` fields that can change a
+number. Not the whole banner: it also prints build host and date, which would
+make two identical builds look different.
+
+**The trap that nearly cost the first syntax runs:** pmx's mutation force fields
+are installed into *a* GROMACS `share/gromacs/top`, and with two builds on gpfs
+`00e` was putting them in the one nobody runs. Every topology this project
+writes begins `#include "amber14sbmut.ff/forcefield.itp"`, so that is the same
+failure that cost ada 32 edges in under two minutes. `00e` now follows
+`ALCHEMI_GMX`. Likewise `00f_env.sh` decided the site by "has modules and
+`/opt/ohpc/pub/cuda/12.9.1`" — which syntax also satisfies, so syntax would have
+called itself ada and reached for the build that cannot run there.
+
+## Principle 4 — Record the reason, not just the result
+
+Every parameter in this project traces to either a cited paper or a measurement
+in this repository. Negative results are recorded too: the switch-length
+calibration that refuted longer complex switches, and the co-ion restraint that
+measurement showed to be unnecessary, are both in the git history with their
+numbers. A parameter nobody can justify is a bug waiting to be found by a
+reviewer.
+
+---
+
+## Principle 5 — A parameter that is written down must be the parameter that runs
+
+Added 2026-12-22, the same day it was broken. The commit that brought the mdp
+templates to the reference values set `tau-t = 0.1` in both of them, and not
+one run ever saw it: `fix_tc` in 09b rewrites the `tau-t` line — it has to,
+because the complex leg couples two groups and so needs two values — and it
+was rewriting it to a hardcoded `0.5`. The templates said one thing, every
+simulation did another, and the conformance table in this very file said
+**match**.
+
+So conformance is now checked on the file grompp is about to read, not on the
+template and not in prose: `assert_protocol()` in 09b compares the generated
+mdp against the reference values for the cutoffs, the vdW switch and both
+coupling times, and a departure stops the run. The general rule it encodes:
+
+> Any value this project claims to use must be verified where it takes
+> effect. A setting that passes through a code path that can rewrite it is
+> not set until that rewrite has been checked.
+
+This is why Principle 4 asks for the reason and not only the result — but a
+recorded reason still does not prove the number reached the simulation. That
+takes an assertion.
+
+---
+
+## Principle 6 — A remedy must name the measurement that chooses it
+
+Found 2026-12-23, in code I had written two days earlier.
+
+The unattended driver had one written remedy: if the charge bridge's water leg
+came back with BAR Conv far from zero, double that leg's equilibration. The
+prose around it was confident and the arithmetic was right. The choice was a
+guess.
+
+BAR Conv far from zero says the two directions do not reconcile. It does not
+say why, and the two candidate causes take opposite remedies:
+
+| what the work values show | what it means | what to lengthen |
+|---|---|---|
+| work drifts with transition index | the end state was still relaxing while frames were taken (Baumann 2021) | `equil_ns` |
+| work stationary, Conv still bad | end states sampled, transitions too fast (Gapsys 2021) | `switch_ps` |
+
+Frames are extracted in time order and `dhdl<i>` indexes that order, so the
+transition index *is* simulation time. That is what makes the drift test able
+to separate the two at no GPU cost, from work values already on disk.
+
+The literature does not support the guess I made. No published study
+prescribes a charge-specific equilibration length; Gapsys 2020 ran one
+protocol for all 482 perturbations and contains no net-charge-changing pairs
+at all. The one per-leg convergence dataset (Zhang & Chodera 2023) finds the
+*complex* leg is the slow one — 27/28 apo legs converge within 10 ns/replica
+while 7/28 complex legs do not — and states outright that introducing a
+counterion to accommodate a charge change "does not significantly contribute
+to slow convergence". Gapsys 2021 met this exact symptom on a charged ligand
+and escalated the switch, 500 ps → 1 ns, with the second doubling to 2 ns
+buying almost nothing.
+
+> A remedy that does not name its diagnostic is a preference. Two knobs, one
+> symptom, and no test between them means the unattended system spends GPU
+> time on a coin flip — and reports success either way, because a rerun that
+> changes nothing still exits 0.
+
+One correction to how Principle 6 was first written, from a later reading of
+Baumann: **the work-versus-transition-index slope is not their diagnostic.**
+Their published list is replicate SD, the analytical BAR error as an overlap
+flag, bimodality and steps in the work series, work correlated against
+side-chain χ dihedrals, the fraction of switches reaching a target-state-like
+configuration, dG invariance to switch length at fixed cost, **dG invariance
+to the discard scan**, and binding-site water counts. The slope is a
+reasonable extrapolation of that method and it is ours, not theirs; the
+discard scan is theirs and is now implemented. The physical argument above —
+frames are extracted in time order, so the index is simulation time — stands
+on its own either way. (Not verified against the paper directly; recorded
+here as a correction to be checked, not as a settled citation.)
+
+Fixed by `09m.leg_drifts()`, which returns three answers, not two: drift,
+no drift, and **cannot tell**. The third is not the second. With no work
+values on disk the driver stops and says so, rather than defaulting to
+whichever knob the author happened to favour.
+
+Two smaller faults surfaced in the same place, both of which would have made
+the fix cosmetic:
+
+- The remedy hardcoded `12 → 24 ns` and `50 → 100 ps`. The bridge is tier C:
+  it runs at 200 ps, not 50. It now reads what the leg actually ran at.
+- `cycle()` called the remedy and returned `True` regardless. A remedy that
+  refused to choose would have been recorded as a STOP in the report and then
+  silently carried on. The verdict now propagates.
+
+---
+
+## Principle 7 — A pass/fail criterion must be one that passing data can pass
+
+Found 2026-12-23, by testing the gate's own thresholds against synthetic data
+that is correct by construction.
+
+The gate asked whether each leg's BAR Conv sat within 3σ of **zero**. Zero is
+not that statistic's null. Drawing Crooks-consistent Gaussian work through
+pmx's own `BAR` class, at ΔG = 5 kJ/mol and n = 80, Conv tracks the
+dissipation and not the convergence:
+
+| W_diss (kJ/mol) | 2 | 5 | 18.8 | 30 | 61.6 |
+|---|---|---|---|---|---|
+| Conv, perfect data | +0.001 | +0.016 | +0.064 | +0.222 | +0.990 |
+
+Our charge bridge's water leg dissipates 123 kJ/mol. A null drawn at its own
+dissipation and n = 120 gives **Conv = +0.977 ± 0.107**, against a criterion
+of 0.50. That leg could not pass however well it was equilibrated — and its
+measured +0.63 was *better* than the ideal. The gate was guaranteed to fail
+it, and then to spend GPU time on a remedy for a failure that was an artifact
+of the test.
+
+> Before a threshold is allowed to stop work, generate data that is correct by
+> construction and check that it passes. It costs minutes and no GPU.
+
+Against a null drawn at each leg's own observed widths the readings invert and
+become useful: the tier-A complex leg's +0.22 sits −0.1σ from its null, fully
+explained by its distribution shape, while the bridge water leg's +0.63 sits
++4.5σ from its own.
+
+And the correction has its own limit, which the same discipline caught. The
+Gaussian null is only a null where the work is Gaussian: on the four legs on
+disk the residual flags **exactly** the two that fail pmx's KS test and clears
+**exactly** the two that pass it. Applied to non-Gaussian work it measures
+non-Gaussianity and reports it as a convergence failure — the same class of
+error, one level up. So it returns no verdict unless both directions passed
+KS.
+
+### Every threshold in this repo, put through this test
+
+All five were checked on 2026-12-23 against data constructed to pass them.
+**All five failed** — every one was a number that passing data could not pass,
+or that failing data could. They are struck through below with what replaced
+them. Nothing here is a matter of taste: each line is a measurement.
+
+A sixth was added and broken the same day, in the first draft of 09o: proof
+that writing the principle down does not stop you breaking it. It is the last
+entry.
+
+- ~~cycle closure vs 1.0 kcal/mol~~ — **audited and replaced 2026-12-23.**
+  No uncertainty was propagated onto the closure at all, so the fixed
+  tolerance had a false-positive rate that swung with an error nobody
+  computed: 3.2% at a per-edge error of 0.273 kcal/mol, 7.6% at 0.323,
+  **30.7% at 0.564** — a one-in-three chance of changing the protocol on
+  noise. Now `z = closure / sigma(closure)`, flagged at 2 sigma, which pins
+  the false-positive rate at ~4.5% whatever the per-edge error is.
+
+  The honest part: this buys almost no power. Against a 0.5 kcal/mol bias on
+  one edge, 17.5% versus the old 14.6% at our measured error. Power is not a
+  threshold problem, it is a replicate problem — it reaches 46% at a per-edge
+  error of 0.15 kcal/mol and 81% at 0.10. So `q_cycle` now also warns when
+  `sigma(closure) > 0.25`, because below that power the verdict "ok" means
+  *not measured*, not *closes*, and saying otherwise would be the same
+  mistake as the old tolerance in a new costume.
+- ~~09m drift `>3σ AND >0.5 of width`, and halves at 4σ~~ — **audited and
+  replaced 2026-12-23.** Calibrated on pure noise, the 3σ clause needed
+  1.15 σ_W at n = 80 and 0.94 at n = 120, so it always bound before the width
+  clause and the AND added nothing — the two clauses measured the same thing
+  twice. The detection floor that left was **3.37 kcal/mol** of drift on the
+  tier-A complex leg and **7.03 kcal/mol** on the bridge water leg. Nothing
+  short of a catastrophe would have fired.
+
+  Now two clauses on genuinely different axes — resolved (2σ) and large
+  enough to matter (2 kJ/mol, half the scoring scale) — and each direction
+  reports `drift_floor_kJ`, the smallest drift it could have resolved. That
+  floor is what turns "no drift" into "cannot tell": on a leg with
+  σ_W = 12 kJ/mol and n = 80 the floor is ~9.6 kJ/mol, so silence there is
+  not evidence of a stationary end state, and `leg_drifts` now says so
+  instead of sending the remedy to the switch length.
+
+  Added alongside: **Baumann's discard scan**, recomputing dG after dropping
+  the leading 0/10/20/40 transitions. It resolves 0.34 kJ/mol on stationary
+  data where the slope's floor is 8–10, it says how much to discard rather
+  than only that something is wrong, and it catches what the other two
+  cannot. Measured on synthetic legs of 120 transitions:
+
+  | planted fault | slope | halves | discard scan |
+  |---|---|---|---|
+  | nothing | 0.9σ no | 1.1σ no | 0.33σ no |
+  | 20 bad frames at the start | 3.5σ **yes** | 1.8σ no | 7.3σ **yes** |
+  | 30 kJ/mol linear drift | yes | — | 6.7σ **yes** |
+  | excursion in the middle (50–70) | 0.9σ no | 1.1σ no | **2.5σ yes** |
+
+  The last row is the case worth the code: a trajectory that hops basins
+  mid-run has no slope and no first-half/second-half difference, and only a
+  test that asks what dG does can see it. Note it fires at 2.5σ — marginal,
+  not comfortable.
+- ~~09j replicate SD `> 2 × mean bootstrap`, and `SD > 1.0 kcal/mol`~~ —
+  **audited and replaced 2026-12-23.** The first tested the null that the
+  bootstrap is right, which this script's own docstring rejects. Measured at
+  n = 3: it fires on 1.8% of correct data and catches a genuine 2× under-
+  statement **36.7%** of the time (64.1% at 3×). The sample SD at df = 2 is
+  barely an estimate at all — the 95% interval on s/σ runs **[0.16, 1.92]**.
+  A test that misses two thirds of what it looks for should not be the
+  mechanism.
+
+  No test now: the reported uncertainty is always the larger of the replicate
+  SEM and the bootstrap error on the mean, so neither blindness can win by
+  default. The replicate SD stays in the output as `ddG_scatter_sd_kcal` —
+  under its own name, because it is √n too large to be an uncertainty on the
+  mean and was being quoted as one. The `> 1.0 kcal/mol` check now applies to
+  that reported uncertainty, which is what Mey's scale is about; it was being
+  applied to the scatter.
+
+  Where the scatter does exceed the bootstrap, the flag now says what to do
+  about it — run another replicate, and how many would match the bootstrap's
+  precision — rather than only that something is wrong.
+
+  `cycle_closure` prefers this replicate-based error over the within-run
+  bootstrap as soon as `edge_replicates.json` exists. The closure test is
+  exactly where a within-run error's blindness would be invisible.
+- ~~09l switch-length equivalence `gap <= max(2.0, 2×combined)`~~ —
+  **audited and replaced 2026-12-23.** At this edge's measured errors
+  (~1.76 kJ/mol per leg) that margin is **4.98 kJ/mol = 1.19 kcal/mol**,
+  wider than the entire scoring scale, on a decision that would apply to 23
+  edges. And `combined` overstates the error on the *difference*, because
+  both switch sets start from the same equilibration frames and the shared
+  end-state error cancels — so the old form was biased twice over toward the
+  answer that saves compute. Tested against planted numbers:
+
+  | scenario | old verdict | new verdict |
+  |---|---|---|
+  | truly equivalent, small errors | ok | ok |
+  | truly equivalent, our errors | ok | **not shown** |
+  | a real 3 kJ/mol difference, our errors | **ok** | not shown |
+  | a 5 kJ/mol difference | FAIL | FAIL |
+
+  The third row is the fault: a genuine 0.72 kcal/mol difference would have
+  been declared equivalent, and tier C cut fourfold on it. The margin is now
+  fixed in advance at 1 kJ/mol and the test has three outcomes — different,
+  equivalent, or **not shown**, which is what one edge at this error actually
+  returns.
+
+  What that costs us honestly: showing equivalence at a 1 kJ/mol margin from
+  dG alone would need about **2970 transitions per direction** against the 120
+  run here. Q1 as designed cannot settle its own question. The affordable
+  route is Baumann's comparison at **fixed total cost** — more short switches
+  against fewer long ones — which is a different experiment, not more of this
+  one. That decision is the user's: it governs 511 of the remaining 916 GPU-h.
+
+- ~~end-state pose agreement vs 0.10 nm~~ — **written and replaced within the
+  hour, 2026-12-23.** The first draft of `09o_pose_check.py` flagged an edge
+  whose two end states' ligand positions differed by more than 0.10 nm, on the
+  reasoning that 0.2 nm is the literature's "same pose" tolerance so half of it
+  is safe. The healthy charge bridge measures **0.153 nm** between states —
+  against **0.144 nm of jitter within state B itself**. The threshold failed
+  data that passes its own null, exactly the failure mode this principle names,
+  in a file written to serve the principle.
+
+  Replaced by a null measured per edge from the same frames: the between-state
+  RMSD is read against the **within-state** RMSD of the same edge, and only the
+  excess is tested. Two real edges, both clean:
+
+  | edge | within state A | between states | excess | sigma |
+  |---|---|---|---|---|
+  | `A_018__A_035` charge bridge, tier C | 0.096 nm | 0.153 nm | **+0.057 ± 0.008** | 7.3 |
+  | `A_002__A_020` tier A | 0.085 nm | 0.085 nm | **+0.000 ± 0.007** | 0.1 |
+
+  The bridge's excess is resolved at 7 sigma and still below the 0.10 nm floor,
+  which is the point of having a floor in nanometres as well as a sigma: the
+  edge removes a CF3 group, so state B's ligand settling 0.6 Å into the vacated
+  volume is the expected physics, not a defect. A sigma test alone would have
+  failed it.
+
+  Sensitivity, measured by displacing state B's ligand by a known amount along
+  a fixed axis and recomputing: fires at **0.20 nm**, silent at 0.15, and a
+  same-state control (state A's own second half split in two) reads
+  **+0.002 ± 0.009 nm**. So it detects a rigid pose shift of about 2 Å. A real
+  binding-mode flip moves a ligand much further than that, so this is the
+  conservative end of what it catches.
+
+---
+
+## The pose check, and what it cannot see
+
+`09o_pose_check.py`, added 2026-12-23. It answers the Mey checklist item that
+nothing else in this project touched — "check your ligands have the same,
+biologically correct binding pose" — and it matters because **every other
+diagnostic here is computed per leg.** An edge whose two end states had settled
+into different binding modes would show healthy work distributions, a tidy BAR
+error, a flat discard scan and a clean cycle closure, and the ΔΔG would still
+be meaningless. Nothing would have said a word.
+
+It costs no GPU time: it reads the equilibration trajectories the edge has
+already written. It runs inside `09b` at the end of the edge, before
+`09g.TIDY_GLOBS` deletes `eq?.trr`, and writes `pose_check.json` per leg plus a
+`pose` block in `edge_summary.json`.
+
+Three things it does that are easy to get wrong, each of which it got wrong
+first:
+
+1. **Dummy atoms are excluded.** In a pmx hybrid topology the atoms that exist
+   only in state B are present in state A as non-interacting ghosts, so their
+   coordinates there are meaningless. The bridge edge has 33 heavy atoms real
+   in state A and 28 real in both; comparing all 33 across states compares five
+   phantom positions. Cross-state comparisons use the intersection, each
+   within-state comparison the atoms real in that state.
+
+2. **PBC is left to GROMACS.** `trjconv -pbc cluster` over protein+ligand. Two
+   hand-rolled attempts were wrong: the first assumed a diagonal box, and the
+   system runs in a rhombic dodecahedron, which read as a **5.95 nm** pose
+   change. Fixing that left a subtler one — `trjconv -pbc mol`'s per-molecule
+   wrapping had put the NS2B chain one lattice vector from NS3 in 2 of 151
+   frames, which threw the Cartesian fit by 3.2 nm and read as a 2.05 nm ligand
+   excursion **in a frame where the ligand was still in contact with the
+   protein at 0.26 nm**. Both artifacts looked exactly like the catastrophic
+   finding the script exists to report.
+
+3. **The reference frame is excluded from its own null.** The reference is
+   state A's last frame, so leaving it in the within-state set contributes an
+   exact zero and biases the null downward.
+
+What it cannot see, stated so nobody reads more into a pass than is there:
+
+- It compares **the second halves of two equilibrations**, not the switching
+  trajectories. A pose that holds for 12 ns and breaks during a 200 ps switch
+  is invisible.
+- It is **one replicate's worth of sampling of one basin**. Agreement means the
+  two end states relaxed into the same basin from the same starting structure,
+  which they were always likely to do; it is not evidence that the basin is the
+  crystallographic one. Nothing here checks the pose against experiment.
+- It measures a **rigid displacement well and a torsional rearrangement
+  poorly**: a ring flip that leaves heavy atoms near their old positions moves
+  the RMSD very little. Baumann's work-versus-χ-dihedral correlation is the
+  diagnostic for that, and it is still not written.
+- On the **water leg it reports nothing**, because a binding pose is not
+  defined there. A ligand-conformer check for the water leg does not exist.
+- Once an edge is tidied, only `em/eq0/eq1.gro` survive, so a later re-run gets
+  the between-state number **with no within-state null to read it against** —
+  and the script says so rather than quoting the bare number.
+
+---
+
+## A trap in pmx's own output: the KS labels are swapped
+
+`analyze_dhdl.py` prints, on failure:
+
+```
+---> KS-Test Failed. sqrt(N)*Dmax = 0.03, lambda0 = 1.44
+```
+
+and the format arguments are `% (q0, check0)`. So the number labelled
+`sqrt(N)*Dmax` is the **Gaussian quality** (the p-value), and the number
+labelled `lambda0` is the **actual sqrt(N)·Dmax statistic**. They are the
+wrong way round, and `lambda0` is in fact fixed near 1.358 at alpha = 0.05 —
+if you ever see it vary between directions, you are reading the statistic.
+
+Read correctly, the bridge's complex leg fails normality for real: p = 0.03
+with a statistic of 1.44 forward, p = 0.00 with 2.32 reverse, against a
+critical value of about 1.36. Read as printed, the first looks like a Dmax of
+0.03 and the leg looks fine.
+
+**This does not make the leg unconverged.** BAR assumes only the Crooks
+relation; non-Gaussian work invalidates CGI and JARZ_Gauss, which is a
+different statement. Gate question 2 briefly failed the leg on the KS result
+and was wrong to — the discard scan puts that same leg's dG shift at
+1.28 kJ/mol over 40 dropped transitions, which is a settled end state.
+
+---
+
+## An analysis of mine that did not survive its own check
+
+2026-12-23. Worth writing down because the discipline that caught it is the
+same one applied to the thresholds, turned inward.
+
+Taking nested subsets of the bridge complex leg's 120 work values — every
+8th, 4th, 2nd, all — the BAR error fell far slower than 1/√n:
+
+| every | n | err (kJ/mol) | err·√n |
+|---|---|---|---|
+| 8 | 15 | 1.86 | 7.21 |
+| 4 | 30 | 1.63 | 8.91 |
+| 2 | 60 | 1.69 | 13.12 |
+| 1 | 120 | 1.21 | 13.24 |
+
+`err·√n` should be constant for independent samples. It nearly doubles. The
+obvious reading — the 120 switches drawn 80 ps apart are strongly correlated,
+so extra switches buy little, so the lever is equilibration or replicates
+rather than switch count — would have been a significant finding about the
+whole budget.
+
+It is wrong. `[::every]` always starts at index 0, so the subsets are nested
+**and phase-locked**: they share frames and they all share the first one. The
+dG values gave it away, stepping 284.41 / 284.39 / 286.17 / 286.02 — a 1.7
+kJ/mol jump between the small and large subsets that has nothing to do with
+sample size.
+
+The clean version, four **disjoint** 30-switch subsets (offsets 0–3):
+
+| offset | dG | own err |
+|---|---|---|
+| 0 | 284.39 | 1.56 |
+| 1 | 285.71 | 1.52 |
+| 2 | 287.71 | 2.59 |
+| 3 | 285.88 | 1.28 |
+
+Spread 3.32 kJ/mol, SD 1.37. If the switches were independent the full-set
+error would be about 1.37/√4 = 0.69 kJ/mol; BAR reports 1.21. So BAR's
+bootstrap is **conservative** here by roughly 1.75×, not optimistic, and the
+switches carry close to independent information. The opposite of the finding
+I nearly filed.
+
+Two things to keep from it. First: nested subsets cannot measure correlation,
+and any future use of `subset_bar` for that purpose must vary the offset.
+Second, and useful: the spread across disjoint subsets of one leg — 3.32
+kJ/mol, 0.79 kcal/mol here — is a free, within-replicate measure of how much
+the answer moves with which frames happen to be chosen. It is not a substitute
+for replicate spread, since every subset shares one equilibration, but it is
+the cheapest lower bound on it available.
+
+---
+
+## Recommendations checked and declined
+
+Principle 4 asks for the reason behind a decision. A decision *not* to change
+something needs one too, or it looks like it was never considered.
+
+### Pooling work values across replicates instead of averaging ddG — declined
+
+Baumann et al. §4.5 pool all work values from their repeats into one free
+energy estimate and use the separate repeats only for the uncertainty. The
+argument for copying them here was that BAR is nonlinear, so the mean of three
+biased estimates is not the pooled estimate, and that pooling triples the
+sample count in the overlap region — which at ~3 crossings per direction
+sounded decisive.
+
+Measured, at 400 trials of 3 replicates x 120 transitions, Crooks-consistent:
+
+| W_diss | regime | mean-of-3 bias / RMS | pooled bias / RMS |
+|---|---|---|---|
+| 5 | comfortable | −0.003 / 0.207 | −0.002 / 0.206 |
+| 20 | **ours** | +0.024 / 0.712 | +0.017 / 0.714 |
+| 35 | thin | −0.017 / 1.622 | −0.013 / **1.706** |
+
+Identical within noise at our overlap, and slightly *worse* pooled when the
+overlap is thin. BAR's nonlinearity is simply not severe enough at n = 120 per
+replicate for the two to part company.
+
+So the change is declined, and the reason is not only that it buys nothing: it
+would also cost something real. Pooling produces one number with no spread
+attached, and the replicate spread is our primary convergence diagnostic. A
+replicate that lands in a different basin shows up as spread when the
+estimates are averaged and vanishes into the pool when they are not.
+
+Same caveat as everywhere else in this file: the draws are Gaussian and our
+legs are not. If a leg's work turns out heavy-tailed enough for the
+nonlinearity to bite, this measurement does not cover it — but the burden now
+sits with the claim rather than with the status quo.
+
+---
+
 ## An open defect: A_033 edges die with CUDA error 700 (2026-12-23)
 
 `A_029__A_033` and `A_005__A_033` both died about one minute into
