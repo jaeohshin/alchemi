@@ -867,3 +867,71 @@ already knew the ratio was about 1.22 on a clean edge. It now also knows that
 figure does not transfer to a badly sampled one, and that **nothing in a single
 run's own output distinguishes the two cases.** Replicates are not a refinement
 here; on some edges they are the only thing that makes the number mean anything.
+
+---
+
+## 5j. The state-B minimisation arm has resolved, and both measurable predictions hold
+
+### Prediction 1 (the strongest) — CONFIRMED
+
+`A_029__A_033` [gaff2] r7 **completed**: ddG BAR **+2.481 +- 0.812**, 2.30 h,
+`equil_ns_complex` 6.0 — ordinary tier-A cost. Without `--minimise-end-states`
+this edge dies in the first seconds: jobs 502420_1 and 502420_2 ended at
+**00:00:16 and 00:00:10**. It now has a finished free energy.
+
+Its complex leg is also, on the drift test, **the cleanest in the whole set**:
+forward 0.11 sigma, reverse 0.09 sigma, against the 6 of 38 legs past 3 sigma in
+section 5e.
+
+**Two flags on it that must travel with the number.** `JARZ top term 93%` — one
+transition of 80 carries 93% of the exponential average, so **CGI and JARZ must
+not be quoted for this leg at all** (the +2.727 and +2.330 they report are not
+usable; only BAR +2.481 is). And zero work overlap, hysteresis 52 kJ/mol, which
+is what the +-0.812 reflects — nearly twice the typical tier-A error.
+
+### Prediction 2 (harmlessness) — CONFIRMED, and comfortably
+
+| | runs | mean | SD | SEM |
+|---|---|---|---|---|
+| flag **OFF** | r1 -0.698, r4 -0.550, r5 -0.906, r6 -0.588, r7 -0.657 | **-0.6798** | 0.1390 | 0.0622 |
+| flag **ON** | r8 -0.461, r9 -0.722 | **-0.5915** | — | — |
+
+Difference **+0.0883 kcal/mol = 0.76 sigma** of the combined SEM. The registered
+bound was |delta| < 0.35: it holds with room. The pre-registered **blocking**
+condition was a shift of more than 2 sigma on this arm; at 0.76 sigma it is **not
+triggered**.
+
+(These five are the merged flag-off runs. The six-run figures quoted earlier,
+mean -0.607 SD 0.207, included syntax's own r1 at -0.332, which 09q holds
+unmerged as the deliberate site-comparison pair in `notes/06`. Either set gives
+the same verdict.)
+
+### Prediction 3 — unmeasurable, as section 5i established
+
+It asked `A_020__A_050` r7/r8 to lose the drift and move toward closure. r7 came
+in at +4.218 on an edge whose five replicates span **5.731 kcal/mol**. Nothing
+can be read from it. This is not a failure of the flag; it is the edge.
+
+### What this does and does not settle for decision A2
+
+**Settled:** the flag does what it was built for, at no measurable cost on an
+edge with a five-run null, and it rescues an edge that cannot otherwise run.
+
+**Not settled:** whether +2.481 is *right*. `A_029__A_033` has never completed
+without the flag, so no flag-off comparison exists for it — by construction, not
+by omission — and r7 is n=1.
+
+**The scope, which the user should see before deciding.** Only **5 of 108 edges**
+touch A_033: `A_018__A_033`, `A_029__A_033`, `A_033__A_052`, `A_005__A_033`
+(all A_standard) and `A_033__A_048` (C_heavy). So the flag is *necessary* for 5
+edges and *harmless* on the rest. But `notes/06` Principle 1's corollary forbids
+running two edges of one cycle under different settings, and A_033 sits at degree
+5 in a graph with 36 triangles, so **applying it only to those 5 is not
+available**. The real choice is:
+
+1. **adopt it network-wide** — and rerun the 18 finished runs (decision A3); or
+2. **drop A_033 from the network** — which is decision C4, the exclusion rule,
+   and costs that species' prediction outright.
+
+**A2 and C4 are therefore the same decision seen from two sides**, and that link
+was not visible before tonight.
