@@ -407,6 +407,10 @@ def q_tier_switch() -> tuple[str, str]:
                           every=CAL_HI_SWITCHES and
                           max(1, (hi_res.get("n_switches") or 120) // CAL_HI_SWITCHES))
     if sub is None:
+        why = WORK.pmx_missing()
+        if why:
+            return "pending", (f"the matched-cost subset cannot be formed: "
+                               f"{why}. The work values are not the problem")
         return "pending", (f"the {hi} ps leg's work values are not on disk, so "
                            f"the matched-cost subset cannot be formed. Re-run "
                            f"that leg with --keep-raw")
@@ -492,6 +496,14 @@ def verdict() -> int:
     print("PROTOCOL GATE — four questions that must be answered before the "
           "parameters freeze")
     print("=" * 78)
+    # Q1's subset and Q2's discard scan both go through pmx's BAR. Without it
+    # Q1 cannot be formed and Q2 silently falls back to the weaker slope test,
+    # so the whole gate reads more pending than it is. Say so once, here,
+    # rather than let four questions each report a symptom of one cause.
+    why = WORK.pmx_missing()
+    if why:
+        print(f"\n  !! {why}.")
+        print("     Q1 and Q2 are degraded by this, not by the data on disk.")
     worst = "ok"
     for name, fn in QUESTIONS:
         v, note = fn()

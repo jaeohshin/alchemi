@@ -66,6 +66,25 @@ RT = 8.314462618e-3 * 298.15        # kJ/mol at the simulation temperature
 DRIFT_FLOOR_KJ = 2.0
 
 
+def pmx_missing() -> str | None:
+    """Why pmx's BAR cannot be used here, or None if it can.
+
+    Every estimator in this module needs pmx, and each returns None when the
+    import fails -- the same None it returns when the work values are not on
+    disk. A caller that reads that None as "no data" reports the wrong cause,
+    and on 2026-12-23 the gate did exactly that: it told us to re-run the
+    bridge's 200 ps leg with --keep-raw when both work files were already
+    there, 120 values each, and the only thing wrong was that the gate had
+    been started with the system python instead of ALCHEMI_ENV's. Two hours of
+    GPU time for a missing PYTHONPATH. Ask this before blaming the data.
+    """
+    try:
+        from pmx.estimators import BAR                        # noqa: F401
+    except Exception as exc:
+        return f"pmx is not importable here ({exc}); run under ALCHEMI_ENV"
+    return None
+
+
 def read_work(path: Path) -> list[float]:
     """Work values in transition order, from pmx's -oA/-oB output.
 
@@ -352,10 +371,19 @@ def subset_bar(legdir: Path, every: int) -> dict | None:
         return None
     # pmx prints 400 progress lines per bootstrap; the gate's log should not
     # carry them.
-    import contextlib, io, os, sys
+    import contextlib, io
+    import numpy as np
     buf = io.StringIO()
+    # pmx bootstraps with the global numpy RNG and takes no seed, so an
+    # unseeded call makes this subset's error bar -- and with it the gate's
+    # Q1 wording -- different on every run of the same gate over the same
+    # files. Measured on the bridge: 1.46 then 1.71 kJ/mol, which is the
+    # difference between "200 ps is more precise by 1.2x" and "no better".
+    # A verdict that moves when nothing moved is not a verdict. 2000 draws
+    # rather than 200 because 30 work values cost nothing to resample.
+    np.random.seed(20261223)
     with contextlib.redirect_stdout(buf):
-        b = BAR(wf, wr, T=298.15, nboots=200)
+        b = BAR(wf, wr, T=298.15, nboots=2000)
     return {"n": len(wf), "every": every, "dG_kJ": round(b.dg, 3),
             "err_kJ": round(float(b.err_boot), 3)}
 

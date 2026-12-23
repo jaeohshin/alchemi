@@ -935,3 +935,74 @@ available**. The real choice is:
 
 **A2 and C4 are therefore the same decision seen from two sides**, and that link
 was not visible before tonight.
+
+## 5k The gate reads `ok` on all four — and two reasons that is not a freeze
+
+`A_020__A_050:openff230:r1` finished on the desktop at 129 min, which was the
+last run Q3 was waiting on. All four gate questions now return `ok` and 09l
+prints *"The parameters can be frozen and the queues filled."* They are not
+being frozen: that is the user's decision, and the gate is narrower than its
+closing line sounds. What actually changed, and what did not:
+
+**Q3 closed, for real.** openff230 completed all three triangle edges, every
+|ddG| plausible, largest gaff2/openff230 gap 0.99 kcal/mol on this triangle.
+
+**Q4 now has a second triangle.** openff230 closes at **-0.722 +- 0.434
+(1.7 sigma)** against gaff2's **+0.774 +- 0.525 (1.5 sigma)**. Both inside
+2 sigma, and the two miss in **opposite directions**, which is what independent
+force fields should do and not what a shared protocol bias would do. But 09l's
+own warning stands and section 5i sharpens it: these error bars are built from
+per-run reported errors, and on `A_020__A_050` the reported error understates
+the replicate spread by **2-5x**. At +-0.525 a 0.5 kcal/mol bias on one edge
+would go undetected; at the true spread, nearer +-1.3, so would 1.2. `ok` here
+means **not measured**, not *closes*.
+
+**Q1 and Q2 flipped from `pending` to `ok` tonight, and neither flip is new
+data.** Both were pending in the 20:xx reading only because that reading was
+taken with the system `python3`, which cannot import pmx. See the defect below.
+So:
+
+- **Q1 is answered on the charge bridge, not on a tier B/C edge.** At matched
+  cost (6.0 ns of switching either way) 50 ps x120 gives 284.05 +- 1.78 kJ/mol
+  and 200 ps x30 gives **284.39 +- 1.60**: the means agree to 0.34 kJ/mol
+  (0.1 sigma) and 200 ps is more precise by **1.11x**, which is inside the
+  resolution of these error bars and should not be quoted as a precision gain.
+  Frame spacing differs by design, 80 ps against 320 ps, so the short-switch
+  error bar is the more optimistic of the two. The registered 200 ps arm
+  (502822, `A_002__A_020` r11/r12) is still running and is the tier-A test;
+  this subset is the bridge, subsampled, and it cost no GPU time.
+- **Q2 is answered on the two bridge legs only, and section 5e overturns it on
+  the wider sample.** Dropping leading transitions moves dG by 0.56 kJ/mol
+  (0.4 sigma) on water and 1.28 (1.0 sigma) on complex -- those two legs are
+  settled. Across 38 complex legs, **6 (16%) drift >= 3 sigma**. The gate asks
+  the question of one run; the audit asked it of nineteen and got a different
+  answer. Q2's `ok` is true and not general.
+
+So the gate's four questions are answered and **the protocol is still not
+settled**: section 5e (drift that follows the individual run, not the edge or
+the force field), section 5i (reported error understates spread 2-5x), section
+5g (1.21 kcal/mol mean force-field disagreement over 6 edges), the open water
+question B1, and A1/A2 undecided.
+
+### Two defects in the gate itself, both fixed tonight
+
+**1. 09l blamed the data for a missing interpreter.** Every estimator in 09m
+returns `None` when `from pmx.estimators import BAR` fails -- the same `None`
+it returns when the work values are absent. Q1 read that as absence and
+printed *"the 200 ps leg's work values are not on disk ... Re-run that leg
+with --keep-raw"* while both files sat there with 120 values each. That
+instruction would have spent two hours of GPU time re-running a finished leg
+to fix a `PYTHONPATH`. Added `09m.pmx_missing()`; Q1 now names the real cause,
+and 09l prints one banner at the top instead of letting four questions each
+report a symptom of the same thing. Q2 is the other victim: without pmx its
+discard scan vanishes and it falls back silently to the weaker slope test,
+which is why it read *"could hide up to 18.3 kJ/mol"* rather than *"settled"*.
+
+**2. Q1's verdict changed between identical runs.** `subset_bar` called pmx's
+BAR with `nboots=200` and no seed; pmx bootstraps from the global numpy RNG and
+accepts no seed argument. Two runs over the same 120 work values gave the
+subset error as **1.46** then **1.71 kJ/mol** -- the difference between *"200 ps
+is more precise, by 1.2x"* and *"no better"*. Seeded at 20261223 and raised to
+2000 draws (30 work values cost nothing to resample); three consecutive gate
+runs now print 1.60 kJ/mol identically. A verdict that moves when nothing moved
+is not a verdict, and this one was feeding a switch-length decision.
