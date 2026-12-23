@@ -133,6 +133,30 @@ carried across and finished, move edges **between** stages, not during one.
 
 ---
 
+## Resumption is only half achieved for the equilibration pair (seen 2026-12-23)
+
+Principle 2 says an interruption must be resumable. For the two end states run
+concurrently, it currently is for one of them and not the other. Stopping the
+desktop driver with SIGTERM while `A_002__A_050:openff230:r1` was equilibrating
+left:
+
+- `eq0.cpt` written, `eq0.log` carrying its full timing table -- it stopped
+  gracefully and resumes with `-cpi -append`, losing nothing;
+- `eq1.cpt` absent, `eq1.log` ending at *"Received the TERM signal, stopping
+  within 80 steps"* -- it was cut off before it could finish those steps and
+  write the checkpoint.
+
+09b then does the right thing with that: the resume decision is per leg, so
+`eq0` resumes and `eq1` falls to the `elif` branch, which discards the partial
+run and starts it again. Nothing is corrupted and no sampling is double
+counted. **The cost is the elapsed time of the second leg, every time the
+driver is stopped** -- here about 14 minutes, but it scales with how far in the
+interruption lands and could be an hour on a long equilibration.
+
+Not acted on, and not urgent: correctness is fine, only time is lost. Worth
+fixing when convenient, by letting both mdruns finish their graceful stop
+before the parent exits rather than racing them.
+
 ## Three sites, two pools (measured 2026-12-23)
 
 `syntax` joined ada and the desktop. The thing that matters for correctness is
