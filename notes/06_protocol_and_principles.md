@@ -710,6 +710,17 @@ The correlation with A_033 is suggestive and is **not** evidence until the
 second hypothesis is excluded -- four jobs is a small enough sample that
 "the two that failed" and "the two with A_033" coinciding is unremarkable.
 
+**A third hypothesis, checked and dismissed.** Every job on the node reports
+`MPS serving CUDA_VISIBLE_DEVICES=0`, and the failing mdrun carried
+`-pin on -pinoffset 0 -pinstride 1` while GROMACS printed *"Overriding thread
+affinity set outside gmx mdrun"* -- which reads exactly like five to seven jobs
+all pinning onto absolute cores 0-4 while 57 sit idle. It is not happening. The
+affinities of eight running `gmx` processes on syn04 are 5, 7, 10, 12, 14, 40,
+43 and 45 -- distinct, and clustered in per-job groups. SLURM's cgroup does
+constrain them and GROMACS re-pins *within* the allowed mask rather than outside
+it. Measured before changing anything, which is the only reason a plausible fix
+to a non-bug did not get committed.
+
 **Tests queued.** A single job running the same `eq0.tpr` under four offload
 settings (`all_gpu`, `-bonded cpu`, `-pme cpu -bonded cpu`, all CPU), and a
 straight resubmission of both edges. If `all_gpu` runs clean on its own, that
