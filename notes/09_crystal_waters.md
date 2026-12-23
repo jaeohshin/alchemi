@@ -174,3 +174,160 @@ Asp75/NS2B-Asp81 cluster, some ligands in the series will contact it directly
 and others through this water. That is a displacement/retention switch *within*
 a congeneric series, which is the case RBFE handles worst. Nothing measured yet
 says it is happening here; it is a place to look.
+
+---
+
+## 6. What the literature says, and the one paper that is our exact stack
+
+Verification marks: **[FT]** = full text read here; **[2°]** = number quoted in a
+full text but attributed to a paper we could not open; **[⚠]** = unverified.
+
+### The default is "retain" — stated as a checklist item with no criterion
+
+Hahn et al. 2022, the protein-ligand benchmark best-practices paper co-authored
+by Gapsys, Tresadern, Schindler and Mobley — the people whose protocol this is —
+has as a literal checklist line: *"Without removing crystallographic waters and
+ions, solvate the complex or embed it in a membrane."* **[FT]** Schindler et al.
+2020 (Merck benchmark): *"all crystal waters were retained."* **[FT, chemRxiv
+preprint; the published JCIM wording unverified]** Ross et al. 2023 and the
+OpenFE 2026 assessment both retain all, the latter issuing it as a rule to
+outside contributors.
+
+**Gapsys et al. 2020 — the paper this project follows — is silent in print and
+case-by-case in practice.** Its Methods say only that boxes were solvated with
+TIP3P. But the `protLig_benchmark` README in the pmx repo says `protein_amber/`
+holds *"co-crystallized waters and ions"* **if available**, and the deposited
+files carry 345 (pde2), 318 (bace_hunt), 221 (ptp1b) … down to 5 (p38), with
+**four systems — cdk2, cmet, jnk1, tyk2 — shipping no water file at all**.
+So 9 of 13 retained, 4 retained none, and "we followed Gapsys et al." does not
+settle anything. **[FT]**
+
+### Behera et al. 2025 — same group, same engine, and it measured our question
+
+**J Chem Inf Model 2025;65(13):6927–6938, [doi:10.1021/acs.jcim.5c00947](https://doi.org/10.1021/acs.jcim.5c00947),
+PMC12264970.** Behera, Hahn, Wilson, Marsili, Tresadern, Gapsys, de Groot —
+GROMACS + pmx non-equilibrium, 23 targets, 80 activity-cliff pairs, 3 replicas.
+Full text read here; every number below is verbatim from it. **[FT]**
+
+> *"To assess the impact of crystal waters on RBFE accuracy, we repeated the
+> entire free energy calculation protocol after removing all crystal water
+> molecules… Removing the crystal waters from the 'Best set' leads to a
+> significant increase in the AUE from **1.29 ± 0.12 to 1.75 ± 0.13 kcal/mol**
+> (n = 80)."* — i.e. *"removal of crystal water reduces the accuracy by ~0.5
+> kcal/mol."*
+
+And the number that speaks directly to our own measurement:
+
+> *"Using the default scaling factor of 0.57 for van der Waals radii during
+> water placement, **`gmx solvate` accurately predicted only 29 ± 16% of crystal
+> water positions in the binding site**"* (1 Å cutoff). Reducing the scaling
+> factor *"plateaued at 42 ± 13%"*. After 5 ns of equilibration it rises to
+> *"up to ~60%"*, against *"the ~80% retention rate of crystal waters"*.
+
+They also report that after resolution, **n_Wat — waters within 5 Å of the
+ligand — is the structural feature with the largest impact on AUE**, and
+recommend by name: *"incorporate the SOLVATE hydration tool into the workflow,
+particularly when water molecules are absent."* SOLVATE/WarPP/WaterDock predict
+60–75% of positions against `gmx solvate`'s 29%, and *"a brief equilibration
+period had minimal impact on these water position predictions."* On the
+low-n_Wat subset SOLVATE moves AUE from 1.94 ± 0.15 to 1.54 ± 0.16 (n = 68) —
+and, importantly for us, *"slightly better accuracy observed without crystal
+water."*
+
+**This gives rule 0 a fourth option that was not on the list: place the waters
+with a tool built for it rather than with `gmx solvate` or by hand.** It is the
+option the reference group recommends, and it does not need a crystal complex we
+do not have.
+
+### 6 ns of plain MD will not fill a buried site — measured, not argued
+
+Ge, Wych, Samways, Wall, Essex & Mobley, **J Chem Theory Comput
+2022;18(3):1359–1381, [doi:10.1021/acs.jctc.1c00590](https://doi.org/10.1021/acs.jctc.1c00590),
+PMC9241631** **[FT]**. Ten systems, all crystal waters stripped, then MD, BLUES
+and GCMC tested on whether they come back. Plain MD: **60% (6/10)** — with
+**70 ns blocks extended to 700 ns**. HSP90 with one ligand: *"unbiased MD cannot
+rehydrate any of the three sites even with much longer simulation times
+(700 ns)."* HSP90 2XJG: the one successful MD run needed **145.5 million force
+evaluations** (~290 ns) against grand's 0.7 million.
+
+And the finding that kills structure-based triage: *"inspection of experimental
+crystal structures provides **no clear indication** as to which buried waters in
+the binding sites will be difficult to rehydrate in simulations."* The reason no
+paper gives a B-factor or occupancy cutoff is also theirs: *"crystallographic
+water molecules are typically deposited at 100% occupancy even when density is
+relatively weak"*; *"water occupancies are typically not refined in order to
+avoid overfitting."*
+
+**Our C1 measurement is this failure mode exactly.** One entry at 0.2 ns in four
+6-ns trajectories, zero exits, occupancy then frozen for the rest of the run —
+that is a site whose exchange time is longer than the simulation, and 5/12
+occupancy sits inside the 29–60% band Behera measured for `gmx solvate`.
+Per Otting, Liepinsh & Wüthrich, *Science* 1991;254:974–980
+([doi:10.1126/science.1948083](https://doi.org/10.1126/science.1948083)),
+interior-water residence times run **10⁻² to 10⁻⁸ s** while ordered *surface*
+waters turn over sub-nanosecond — so **enclosure, not crystallographic order, is
+the discriminator**, and C1 at 0% SASA is the interior case. **[FT via PMC]**
+
+### But naive restoration is not safe either
+
+Ben-Shalom et al., **JCTC 2020;16(12):7883–7894,
+[doi:10.1021/acs.jctc.0c00785](https://doi.org/10.1021/acs.jctc.0c00785)**,
+ran 9 edges with crystal waters retained (method 4) and removed (method 3) under
+pure MD. **[FT]** Retaining them did not improve accuracy — *"neither appears to
+be significantly more accurate than the other"* — but raised mean hysteresis
+**7-fold, 0.51 → 3.71 kcal/mol**, because *"method 4 places different
+crystallographic waters for the two ligands, so the forward perturbation
+provides rather different results from the backward one."* Per-edge |M4 − M3|
+reaches **17.4 kcal/mol**.
+
+Their warning belongs in our QC design too: *"low hysteresis does not imply good
+agreement with experiment… the W1–W2 perturbation with method 3 has zero
+hysteresis but deviates from the experimental value by 6.7 kcal/mol"* — both end
+states were dry, so there was nothing to be inconsistent about.
+
+**The condition this sets for option 1 is the whole decision: one water set,
+placed identically in both end states of every edge.** Per-ligand restoration
+from different PDB entries is Ben-Shalom's method 4.
+
+### Blind-challenge precedent: there is none
+
+Across SAMPL4–9, D3R GC2015–GC4, CELPP and CSAR, **no instruction document tells
+participants whether to add, restore or strip waters, and none requires
+reporting it.** D3R: *"nor did we provide a 'prepared' receptor (e.g., with
+hydrogens or with information about specific water molecules)."* **[FT]** CSAR
+2010 explicitly invites it: waters *"included in a .pdb formatted file for
+others to add back in if they so choose."* **[2°]**
+
+Two retrospectives found water treatment decided the outcome, both unplanned.
+D3R GC2015 HSP90: *"predictions for ligand HSP90_175 that used a closed
+conformation and included the water molecule had the best results."* **[FT]**
+SAMPL7 PHIP2 is the closer cautionary tale: *"SID 75, kept all structural waters
+in their protocol, which made impossible the correct prediction of
+water-displacing fragments such as F584."* **[FT]**
+
+### The conserved/displaced distinction: real, but assembled rather than stated
+
+No paper says "conserved waters cancel" and backs it with a number — do not cite
+that. What the literature does support is the gap between two bodies of numbers:
+
+| regime | source | magnitude |
+|---|---|---|
+| strip all waters, generic congeneric edges | Behera 2025, n=80, our stack | **~0.5 kcal/mol AUE** |
+| edges where one ligand displaces a buried water | Michel 2009 (3 edges), Ben-Shalom 2020 (9) | **2–20 kcal/mol, sign inversions, 7× hysteresis** |
+
+An order of magnitude or more, and the mechanism is Michel's: the error from
+trapping equals the binding free energy of the water that should have left
+(5.5, 4.2, 6.9 kcal/mol for his three). A water that stays put in both end
+states contributes nothing to that.
+
+### Unclosed gaps, kept here rather than smoothed over
+
+Wang et al. 2015 (FEP+ benchmark) water treatment: **unknown**, paywalled —
+which also leaves Gapsys 2020's inherited setup partly unexplained. Ross et al.
+2020 JCTC's own with/without-GCMC RMSE table: not obtained. Wahl & Smieško 2019
+per-edge values: second-hand only. JAWS's pre-FEP rule: second-hand. And **the
+DENV-2 protease was deliberately out of scope for this search** — §§1–4 of this
+file are our own measurement on it, not literature.
+
+*Article metadata and the full texts of Behera et al. 2025 and Ge et al. 2022
+were retrieved from PubMed/PMC.*

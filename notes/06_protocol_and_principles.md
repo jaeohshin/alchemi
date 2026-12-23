@@ -1579,3 +1579,64 @@ Verified before committing the GPU time: both mdp templates pass grompp, and a
 short mdrun confirms `Potential-switch` still runs on the GPU ("Using GPU 8x4
 nonbonded short-range kernels"), which was the real risk -- an unsupported vdW
 modifier would silently fall back to the CPU.
+
+---
+
+## Conformance against Behera et al. 2025 — the newest reference from the same group (2026-12-23)
+
+Principle 1 names Gapsys et al. 2020 as the reference. **Behera, Hahn, Wilson,
+Marsili, Tresadern, Gapsys & de Groot, J Chem Inf Model 2025;65(13):6927–6938,
+[doi:10.1021/acs.jcim.5c00947](https://doi.org/10.1021/acs.jcim.5c00947)** is
+the same group's current protocol on the same engine (GROMACS + pmx
+non-equilibrium, 23 targets, 80 activity-cliff pairs, 3 replicas), and its
+Methods are explicit where Gapsys 2020 is terse. Full text read here.
+
+| | Behera 2025 | ours | |
+|---|---|---|---|
+| box, solute to wall | 15 Å | 15 Å | same |
+| equilibration | 6 ns NPT (after 10 ps NVT) | 6 ns | same |
+| soft-core σ, α | 0.25, 0.3 | 0.25, 0.3 | same |
+| cutoffs | 11 Å direct; vdW switch 10→11 Å; DispCorr on E and P | 1.1 / 1.1 / switch 1.0; EnerPres | same |
+| barostat τ | 5 ps | 5 ps | same |
+| replicas | 3 | 3 | same |
+| **switch, charge-conserving** | **200 ps** | **50 ps** (57 edges) / 100 (28) / 200 (19) | **deviation** |
+| **switch, charge-changing** | **500 ps** | **200 ps** (our 4 bridges) | **deviation** |
+| **frames discarded** | **first 2.250 of 6 ns = 37.5%** | **20%** | **deviation, tested below** |
+| EM force tolerance | 100 kJ mol⁻¹ nm⁻¹ | 500 | deviation |
+| integrator / thermostat | stochastic dynamics (`sd`) | leapfrog + V-rescale | deviation |
+| charge handling | DSSB, 30 Å COM separation | co-alchemical ion | deviation by design |
+
+### The discard deviation is now measured, and it is harmless
+
+Our frames come from the last 80% of equilibration; theirs from the last 62.5%.
+The difference is about 18 of 80 transitions, so `09m`'s existing `drop20`
+discard scan tests it on data already here — a re-analysis, no resimulation.
+**37 legs, 19 runs: zero shifts of 2σ or more; the largest is 1.39σ
+(−1.84 kJ/mol).**
+
+The legs with the worst work drift show the *smallest* shifts:
+
+| edge | ff | rep | leg | work drift | dG shift at drop20 |
+|---|---|---|---|---|---|
+| `A_014__A_046` | gaff2 | r1 | complex | **5.25σ** | **0.01σ** |
+| `A_020__A_050` | gaff2 | r4 | complex | 5.10σ | 0.29σ |
+| `A_020__A_050` | gaff2 | r1 | complex | 4.16σ | 0.40σ |
+| `A_002__A_020` | openff230 | r1 | complex | 3.53σ | 1.15σ |
+
+So **a longer discard is not the remedy for the drift of §5e in `notes/07`.**
+Cutting the front off a window that drifts monotonically across its whole length
+only slides the window along the same trend. The remedy, if the drift needs one,
+is a longer equilibration that moves the window later, or enhanced sampling —
+not a larger discard. Adopting their 37.5% would change no number we have and
+costs nothing to adopt or to decline.
+
+**The switch-length deviation is the one that is not settled**, and three
+independent things now point the same way on it: our own gate question 1 (200 ps
+is as accurate at matched cost and slightly more precise), our own overlap
+diagnostic (**0/80 forward and reverse transitions cross dG on every complex leg
+examined, hysteresis 38–55 kJ/mol**), and this group's own published choice of
+200 ps for charge-conserving and 500 ps for charge-changing. Our tier A — the
+majority of the network at 57 of 108 edges — runs at 50 ps, a quarter of their
+baseline, and our 4 charge bridges at 200 ps against their 500. Changing it is a
+parameter change across a cycle-closed network and so a rerun of everything
+done: the user's call, recorded here as a measured deviation, not a decision.
