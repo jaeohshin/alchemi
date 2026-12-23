@@ -21,6 +21,11 @@
 #   sbatch --partition=a40 --gres=gpu:1 --array=1-5 \
 #          scripts/09h_ada_edge.sbatch jobs.txt gaff2
 #
+# ALCHEMI_CAMPAIGN_ARGS passes arguments to 09g itself (before the --), for
+# options that change how the run is built rather than how it is run:
+#
+#   sbatch --export=ALL,ALCHEMI_CAMPAIGN_ARGS="--minimise-end-states" ...
+#
 # ALCHEMI_EXTRA_ARGS passes further arguments through to 09b, for protocol
 # experiments that vary one setting against an otherwise identical run:
 #
@@ -199,6 +204,7 @@ trap cleanup EXIT
 $PY -u scripts/09g_campaign.py --run \
     --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
     --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
+    ${ALCHEMI_CAMPAIGN_ARGS:-} \
     -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))" \
     ${ALCHEMI_EXTRA_ARGS:-}
 
