@@ -43,10 +43,44 @@ if [ "$free" -le 0 ]; then
     exit 0
 fi
 
-# Held tasks of ours, oldest job id first. %i on a held array element prints the
-# array form, which is what scontrol release wants.
-mapfile -t held < <(squeue -h -u "$USER" -t PD -o '%i %j %r' \
-                    | grep 'JobHeldUser' | grep -v "$THEIRS" | sort -n)
+# Held tasks of ours, oldest job id first.
+#
+# ONE TASK AT A TIME, NOT ONE ARRAY. squeue prints a held array as a range,
+# 502821_[1-2], and `scontrol release` on that form releases EVERY element. The
+# first run of this script did exactly that: one GPU was free, task 1 started,
+# and task 2 went to PENDING with QOSMaxGRESPerUser -- actively queued, and so
+# first in line for the next free GPU including one the user's own array frees.
+# That is precisely the leak the --hold submission exists to prevent, so the
+# range is expanded here and released element by element.
+expand_tasks() {
+    # "502821_[1-2,5%3] name" -> "502821_1 name", "502821_2 name", "502821_5 name"
+    # Anything without a range passes through unchanged.
+    local id="$1" name="$2" base range part t
+    if [[ "$id" != *"["* ]]; then
+        printf '%s %s\n' "$id" "$name"
+        return
+    fi
+    base="${id%%_*}"
+    range="${id#*[}"
+    range="${range%%]*}"
+    range="${range%%\%*}"
+    for part in ${range//,/ }; do
+        if [[ "$part" == *-* ]]; then
+            for t in $(seq "${part%%-*}" "${part##*-}"); do
+                printf '%s_%s %s\n' "$base" "$t" "$name"
+            done
+        else
+            printf '%s_%s %s\n' "$base" "$part" "$name"
+        fi
+    done
+}
+
+mapfile -t held < <(
+    squeue -h -u "$USER" -t PD -o '%i|%j|%r' | grep 'JobHeldUser' \
+    | grep -v "$THEIRS" | sort -n \
+    | while IFS='|' read -r id name _; do
+        expand_tasks "$id" "$name"
+      done)
 
 if [ "${#held[@]}" -eq 0 ]; then
     echo "nothing of ours is held"
