@@ -1375,13 +1375,42 @@ Two things follow, and they point opposite ways:
 
 - **The plan's tier ratio is good.** Estimated B/A is **1.85** against a planned
   1.83 — 0.9% apart.
-- **The plan's absolute hours are uniformly optimistic by about a third.**
-  A_standard is **32%** over its 1.75 h (2.314 measured) and B_extended about
-  **33%** over its 3.2 h. If that holds for C_heavy, 6.5 h becomes ~8.6 h.
-  `A_001__A_007` is running now and will measure it: its equilibration alone,
-  12 ns on both states, took **143.8 min**.
+- **Every syntax measurement runs about a third over plan.** A_standard on
+  syntax is **34%** over its 1.75 h and B_extended about **30%** over its 3.2 h.
 
-That 32% applies to every figure decision **B2** rests on.
+> **CORRECTED the same night, 04:48.** The version of this said the plan's hours
+> were *"uniformly optimistic by about a third"* and extrapolated C_heavy from
+> 6.5 h to ~8.6 h. `A_018__A_035:gaff2:r2` then finished on the desktop in
+> **6.726 h** — **3.5% over** a 6.5 h plan, not 32%. The overrun is not uniform
+> and is not the plan's: it tracks the **host**. Split out:
+>
+> | tier | ada (4090) | desktop (4090) | syntax (A40) | plan |
+> |---|---|---|---|---|
+> | A_standard | **1.492** (n=1) | **2.145** (n=1) | **2.351 +- 0.176** (n=5) | 1.75 |
+> | C_heavy | — | **6.726** (n=1, bridge) | *running* | 6.5 |
+>
+> The plan's figures sit among the **4090** measurements and every **A40**
+> measurement is 30-34% longer. That is a hardware statement, not an estimating
+> error, and it is consistent with the earlier finding that this project's
+> capacity figures were set from a card the work no longer mostly runs on.
+>
+> **What is confounded, and must not be glossed:** there is one run per 4090
+> host and they are different edges (1.492 h on `A_001__A_017`, 2.145 h on
+> `A_020__A_050`) — a 44% spread between two cards of the same model, which is
+> edge-to-edge variation, not hardware. The C_heavy point is a **charge bridge**
+> and the only complete one. So "the A40 costs a third more" is the reading the
+> data supports and not yet a measurement. `A_001__A_007` on syntax will give
+> the first non-bridge C_heavy figure and the first C_heavy on an A40 at once.
+>
+> The water/complex ratio also moves with host and tier and should not be
+> carried between them: syntax tier A **0.435**, desktop tier A 0.696, desktop
+> C_heavy 0.647. Using syntax's own 0.435 rather than the mixed 0.471, the
+> B_extended water leg comes to 1.26 h and the total to **4.16 h**, which is the
+> +30% quoted above.
+
+For **B2** this changes the question from "the plan is wrong by a third" to
+"which machines will January's runs be on". Work placed on the A40s needs
+**x1.3** on every plan hour; work on a 4090 appears to need roughly x1.0.
 
 ### Re-run
 
