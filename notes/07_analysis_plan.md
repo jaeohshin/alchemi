@@ -1749,11 +1749,17 @@ in an hour on the node that went down.
 
 Either way the cost is real and it is the user's: **the C1 water test's second
 replicate lost 9h36m and will not land until roughly 20:00**, so B1 cannot be
-decided today on the schedule I had assumed. Two practical consequences. The
-diagnostics from here should not share a node with a live production run —
-`cudabugG` is queued for syn07 beside the two `sw200b` tasks, which is the same
-mistake, and if it has not started by the next tick it should be resubmitted
-with `--exclude` for whichever nodes carry our running work. And when r12
+decided today on the schedule I had assumed. Two practical consequences. The first I tried to act on and could not: a
+diagnostic should not share a node with a live production run, so I cancelled
+`cudabugG` and tried to resubmit it with `--exclude=syn05,syn06,syn07`, the
+nodes holding our work. `sbatch` refused -- **the `a40` partition is exactly
+those three nodes**, so on this cluster an A40 diagnostic cannot be kept off
+production's nodes at all, and the advice is unfollowable rather than merely
+unfollowed. It went back as **505467** with no exclusion. Moving it to `a10`
+would dodge the collision but would not be the same test, since the fault is an
+A40 fault. So the real mitigation is the opposite one: run fewer, longer
+diagnostics rather than three in an hour, and prefer the window after a
+production run finishes. And when r12
 restarts, its partial tree is still on gpfs (1150 files; the complex leg's
 `analyse.stdout` is from 04:06, so that leg had finished), which is the first
 thing to check: whether 09b resumes from the finished complex leg or redoes it.
