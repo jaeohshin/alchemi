@@ -463,3 +463,94 @@ re-running all 11 finished runs rather than only the A_033 edges.
 **Not adopted.** The flag is off. Whether it becomes the protocol, and whether
 the finished runs are re-run, are the user's calls once these five numbers
 exist.
+
+---
+
+## 5e. The A_050 control landed, and it broke half the hypothesis (2026-12-23)
+
+Two defects had to be fixed before this could be measured at all, and both had
+been hiding the same thing — the diagnostic inputs never reached the machine
+that does the analysis:
+
+1. **`09q` named three files to carry and copied one.** `WANTED` listed
+   `edge_summary.json`, `results.txt` and `calibration.json`, but only the
+   first sits at the run level; the other two are per leg, under `complex/`
+   and `water/`, and the merge looked for them at `run/<name>`, which is
+   nothing. They had never been copied, silently, since the script was
+   written. The merge now walks the run, and `work_fwd.dat` / `work_rev.dat`
+   are in `WANTED` as well — 9 KB a leg, and the only thing 09m reads.
+   Runs already collected are backfilled, because a run that agrees is not in
+   question and carrying what it lacks changes no number. 13 runs x 6 files.
+2. **`09m --all` iterated `for rep in (1, 2, 3)`.** Every repeat run above r3
+   was skipped — and the repeats are the entire point of a drift audit, since
+   a drift seen twice on independent seeds is a finding and a drift seen once
+   is a candidate. It now enumerates what is on disk. This alone took the
+   audit from 14 runs to 19.
+
+### The control reproduced the drift
+
+`A_020__A_050` [gaff2] r4 — a different seed at the same setting, run at a
+different site — was the arm that makes 5c an experiment:
+
+| run | site | seed (eq1 gen) | complex **rev** drift | σ | halves |
+|---|---|---|---|---|---|
+| r1 | desktop | — | −10.79 kJ/mol | 4.16 | 4.3σ |
+| **r4** | **syntax** | 448645228 | **−11.78 kJ/mol** | **5.10** | **4.4σ** |
+
+Same leg, same direction, same sign, same magnitude to within 1 kJ/mol, on
+independent seeds and independent hardware. **The drift is not a seed
+accident.** 5c's primary prediction required exactly this of the control, and
+it held. r5 and r6 (eq_ns 15.0, jobs 502394_1/2) are the treatment arm and were
+still running when this was written.
+
+### But it is not confined to A_050, and that was the other half
+
+With every replicate on disk now audited — 19 runs, 38 complex legs, 36 water
+legs, flag floor as 09m computes it, threshold 3σ:
+
+| leg | legs | drift ≥ 3σ |
+|---|---|---|
+| **complex** | 38 | **6 (16%)** |
+| water | 36 | 1 (3%) |
+
+5 of 19 runs (26%) carry at least one. Ranked:
+
+| edge | ff | rep | dir | drift (kJ/mol) | σ |
+|---|---|---|---|---|---|
+| `A_014__A_046` | gaff2 | r1 | rev | **+18.08** | 5.25 |
+| `A_020__A_050` | gaff2 | r4 | rev | −11.78 | 5.10 |
+| `A_020__A_050` | gaff2 | r1 | rev | −10.79 | 4.16 |
+| `A_002__A_020` | openff230 | r1 | fwd | +10.23 | 3.53 |
+| `A_002__A_020` | gaff2 | r7 | fwd | −7.86 | 3.38 |
+| `A_014__A_046` | gaff2 | r1 | fwd | −8.48 | 3.34 |
+
+5c claimed this was "a property of that ligand, not of the protocol", and that
+the remedy was therefore "four edges, not a network-wide increase in equil_ns".
+**That is now falsified.** `A_014__A_046` drifts harder than either A_050 run
+and in *both* directions with opposite signs — the signature of both end states
+relaxing. `A_002__A_020`, the edge with five replicates and the one used as the
+site control, drifts in two separate runs.
+
+Two further readings of the same table:
+
+- **It is the complex leg, 16% against water's 3%.** A protein environment
+  relaxing on a timescale 6 ns does not reach predicts exactly this asymmetry;
+  nothing about switch length does.
+- **It follows neither the edge nor the force field but the individual run.**
+  `A_014__A_046` drifts badly in gaff2 (5.25σ) and is clean in openff230
+  (0.58σ); `A_002__A_020` is the reverse — clean in gaff2 r1, 3.53σ in
+  openff230 r1. So it is which basin that particular equilibration happened to
+  land in, which is what more equilibration, or more replicates, addresses.
+
+### What this does and does not decide
+
+It does not set a number. 6 ns is under-converged for the complex leg in about
+a sixth of legs; it does not follow that 15 is right, or 10, and one edge's
+treatment arm cannot say. **Raising `equil_ns` is a protocol parameter change
+across a cycle-closed network — Principle 1's corollary makes it a rerun of
+everything already done, and it is the user's call, not this file's.**
+
+What it does decide is that **gate question 2 was answered on too narrow a
+sample**. Q2 reads `ok` — "both end states settled" — on the two charge-bridge
+legs alone. The same test over 38 complex legs disagrees. Q2's verdict should
+be read as scoped to the bridges until the gate audits the whole set.

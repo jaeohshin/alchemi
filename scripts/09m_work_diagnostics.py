@@ -526,11 +526,25 @@ def main() -> None:
 
     jobs: list[tuple[str, str, int]] = []
     if opts.all:
-        with PLAN.open() as fh:
-            for row in csv.DictReader(fh):
-                for ff in ("gaff2", "openff230"):
-                    for rep in (1, 2, 3):
-                        jobs.append((row["edge_id"], ff, rep))
+        # Enumerate the replicates that are ON DISK, not the three the plan
+        # asks for. This used to be `for rep in (1, 2, 3)`, which silently
+        # dropped every repeat run above r3 -- and a campaign-wide drift audit
+        # that skips the repeats is the one case it exists for, since a drift
+        # seen twice on independent seeds is a finding and a drift seen once is
+        # a candidate. The plan still supplies the edge order, so an edge with
+        # no runs yet is still reported as absent rather than vanishing.
+        planned = [row["edge_id"] for row in csv.DictReader(PLAN.open())]
+        order = {e: i for i, e in enumerate(planned)}
+        found: list[tuple[str, str, int]] = []
+        for d in RUN_ROOT.glob("*/*/r*"):
+            if not d.is_dir():
+                continue
+            rep = "".join(ch for ch in d.name if ch.isdigit())
+            if not rep or d.parents[1].name not in order:
+                continue
+            found.append((d.parents[1].name, d.parent.name, int(rep)))
+        jobs = sorted(set(found),
+                      key=lambda j: (order[j[0]], j[1], j[2]))
     elif opts.edge:
         jobs = [(opts.edge, opts.ff, opts.replicate)]
     else:

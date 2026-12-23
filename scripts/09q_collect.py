@@ -64,7 +64,19 @@ POOLS = {
 
 # The small files worth carrying. Trajectories stay where they ran: ~0.5 GB per
 # leg, needed only by the machine that wrote them.
-WANTED = ("edge_summary.json", "results.txt", "calibration.json")
+#
+# work_fwd.dat / work_rev.dat are here because the desktop is this project's
+# analysis site and 09m -- the diagnostic that says whether a far-from-zero BAR
+# Conv means the end state was still relaxing or the switch was too fast --
+# reads nothing else. Without them a cluster run arrives as a number that cannot
+# be questioned. They are one float per switch, ~9 KB a leg.
+#
+# Only edge_summary.json sits at the run level; the rest are per leg, under
+# complex/ and water/. The merge below therefore walks the run, and did not
+# before: results.txt and calibration.json were named here from the start and
+# never actually copied, because `src_dir / w` for them pointed at nothing.
+WANTED = ("edge_summary.json", "results.txt", "calibration.json",
+          "work_fwd.dat", "work_rev.dat")
 
 # What makes two summaries the same RESULT. Wall time, core counts, host and
 # build differ between sites by definition and must not count as disagreement,
@@ -146,6 +158,29 @@ def agreement(a: dict, b: dict) -> str:
             f"-> {verdict} at 2 sigma")
 
 
+def carry(src_dir: Path, dst_dir: Path, rel: Path, announce_existing: bool) -> int:
+    """Copy the wanted files of one run, never over one already here.
+
+    Walks the run, because only edge_summary.json is at the run level and the
+    rest live under complex/ and water/. Returns how many files were written.
+    """
+    n = 0
+    for s in sorted({p for w in WANTED for p in src_dir.rglob(w)}):
+        leg_rel = s.relative_to(src_dir)
+        dst = dst_dir / leg_rel
+        # Guarded again at the last moment: between the scan above and here, a
+        # local worker could have finished this very run. Cheap to check, and
+        # the whole point of this script.
+        if dst.exists():
+            if announce_existing:
+                print(f"  !! {rel}/{leg_rel} appeared while merging -- left alone")
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s, dst)
+        n += 1
+    return n
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -222,18 +257,28 @@ def main() -> int:
             rel = src_dir.relative_to(stage)
             dst_dir = RUN_ROOT / rel
             dst_dir.mkdir(parents=True, exist_ok=True)
-            for w in WANTED:
-                s = src_dir / w
-                if s.exists():
-                    # Guarded again at the last moment: between the scan above
-                    # and here, a local worker could have finished this very
-                    # run. Cheap to check, and the whole point of this script.
-                    if (dst_dir / w).exists():
-                        print(f"  !! {rel}/{w} appeared while merging -- left alone")
-                        continue
-                    shutil.copy2(s, dst_dir / w)
+            carry(src_dir, dst_dir, rel, announce_existing=True)
             merged += 1
         print(f"\n== merged {merged} run(s) into outputs/pmx_runs")
+
+    # Backfill. A run already here and agreeing can still be missing its
+    # per-leg diagnostic files -- because it predates them, or because the
+    # merge used to look for them only at the run level and so never copied
+    # any. The result is not in question for these; that is what "agreeing"
+    # means. Carrying what they lack adds evidence and changes no number.
+    # Conflicts are left completely alone, as the rest of this script promises.
+    if opts.apply and same:
+        filled = {}
+        for key, _loc, _inc, _diffs in same:
+            src_dir = there[key].parent
+            rel = src_dir.relative_to(stage)
+            n = carry(src_dir, RUN_ROOT / rel, rel, announce_existing=False)
+            if n:
+                filled[key] = n
+        if filled:
+            print("\n== backfilled diagnostic files onto runs already here")
+            for key, n in sorted(filled.items()):
+                print(f"  {key:46s} {n} file(s)")
 
     if conflict:
         print("\nexit 2: at least one run was computed at both sites")
