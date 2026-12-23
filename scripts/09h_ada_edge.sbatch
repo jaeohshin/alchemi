@@ -14,6 +14,18 @@
 #
 #   sbatch --array=1-12 scripts/09h_ada_edge.sbatch jobs.txt gaff2
 #
+# ON SYNTAX, the same file, with the resource lines overridden on the command
+# line -- sbatch arguments beat #SBATCH directives, so there is no second copy
+# of this script to drift out of step with the first:
+#
+#   sbatch --partition=a40 --gres=gpu:1 --array=1-5 \
+#          scripts/09h_ada_edge.sbatch jobs.txt gaff2
+#
+# a40 by preference over a10: measured at 167.5 vs 143.4 ns/day per run with
+# two concurrent mdruns per GPU, against the desktop 4090's 254.7. The QOS caps
+# this user at 8 GPUs cluster-wide, so %N must respect that across ALL
+# simultaneously released arrays, not each one separately.
+#
 # jobs.txt holds one job per line, as "<edge_id> [replicate]"; the array index
 # selects the line, so the array range must match the file's length. Submit
 # nothing without checking that. One line per (edge, replicate) rather than per
@@ -30,7 +42,8 @@
 #
 # WHY THESE RESOURCES
 #   --gres=gpu:RTX4090:1
-#                       one 4090 per edge. The switches are independent, so more
+#                       (ada only; overridden to --gres=gpu:1 on syntax, whose
+#                       partitions are already per-model.) One GPU per edge. The switches are independent, so more
 #                       GPUs are better spent on more edges in parallel than on
 #                       splitting one edge. The model is named on purpose: this
 #                       project's GROMACS was built with sm_89 cubins and no
@@ -136,7 +149,14 @@ export MPS_ROOT="/tmp/alchemi-mps-${SLURM_JOB_ID}"
 export CUDA_MPS_PIPE_DIRECTORY="${MPS_ROOT}/pipe"
 export CUDA_MPS_LOG_DIRECTORY="${MPS_ROOT}/log"
 mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
-nvidia-cuda-mps-control -d
+# Not fatal if it will not start. MPS is a speed optimisation -- without it
+# concurrent switches time-slice the GPU and the edge takes about 2.5x longer,
+# but every number it produces is the same. On a cluster where MPS is
+# disallowed, or where another user's daemon already owns the device, `set -e`
+# on this line would throw away the whole edge to save nothing.
+if ! nvidia-cuda-mps-control -d; then
+    echo "    !! MPS would not start; continuing without it (slower, not wrong)"
+fi
 # The daemon inherits SLURM's CUDA_VISIBLE_DEVICES and so serves exactly the
 # GPU this job was granted. Its clients then see only that one device, and see
 # it as index 0 -- a client that asks again for the physical index finds no GPU
@@ -164,7 +184,7 @@ trap cleanup EXIT
 # which is what makes resubmitting a whole array after a partial failure safe.
 $PY -u scripts/09g_campaign.py --run \
     --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
-    --site "ada-${SLURM_JOB_ID}" \
+    --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
     -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))"
 
 echo "=== edge ${EDGE} [${FF}] r${REP} finished $(date -Is)"
