@@ -40,10 +40,19 @@ ROOT = Path(__file__).resolve().parent.parent
 # only one that runs on syntax's A10 and A40 cards -- the sm_89 build reports
 # such a GPU as "non-functional" and aborts before the first step, because PTX
 # is forward-compatible only and cannot be JITed down an architecture).
-# ALCHEMI_GMX picks one. The default is unchanged, so the desktop and ada keep
-# the build they have been using and no existing invocation changes meaning.
-GMX = Path(os.environ.get("ALCHEMI_GMX")
-           or ROOT / ".local" / "gromacs-2025.6" / "bin" / "gmx")
+# ALCHEMI_GMX picks one. It names the install PREFIX, not the binary, because
+# that is what 00f_env.sh has always exported under this name and two meanings
+# for one variable is how a site ends up silently running the wrong thing.
+# Unset, the default is what it always was, so no existing invocation changes.
+def _gmx_bin() -> Path:
+    p = os.environ.get("ALCHEMI_GMX")
+    if not p:
+        return ROOT / ".local" / "gromacs-2025.6" / "bin" / "gmx"
+    q = Path(p)
+    return q / "bin" / "gmx" if q.is_dir() else q
+
+
+GMX = _gmx_bin()
 PMX = ROOT / ".local" / "alchemi_env" / "bin" / "pmx"
 CFG_DIR = ROOT / "configs"
 NET_DIR = ROOT / "outputs" / "network"

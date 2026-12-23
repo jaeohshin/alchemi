@@ -16,18 +16,52 @@
 
 ALCHEMI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export ALCHEMI_ROOT
-export ALCHEMI_GMX="${ALCHEMI_ROOT}/.local/gromacs-2025.6"
 export ALCHEMI_ENV="${ALCHEMI_ROOT}/.local/alchemi_env"
 
-# ada is a cluster with modules and its own CUDA layout; the desktop is not.
-if command -v module >/dev/null 2>&1 && [[ -d /opt/ohpc/pub/cuda/12.9.1 ]]; then
+# Three sites, two of which share /gpfs and therefore share this checkout.
+# The site is decided by the filesystem first and the hostname second, because
+# the filesystem is what determines which builds are reachable and whether two
+# workers can see each other's locks. Until syntax existed this test was
+# "has modules and /opt/ohpc/pub/cuda" -- which syntax also satisfies, so it
+# would have called itself ada and reached for a build that cannot run there.
+case "${ALCHEMI_ROOT}" in
+  /gpfs/*)
     module load cuda/12.9.1 2>/dev/null || true
     export ALCHEMI_CUDA=/opt/ohpc/pub/cuda/12.9.1
-    export ALCHEMI_SITE=ada
-else
+    case "$(hostname -s)" in
+        syn*)  export ALCHEMI_SITE=syntax ;;
+        ada*)  export ALCHEMI_SITE=ada ;;
+        *)     export ALCHEMI_SITE=gpfs ;;
+    esac
+    # Both gpfs sites use the multi-arch build, not just syntax. syntax has no
+    # sm_89 card so it has no choice, but ada taking the same build is a
+    # decision: it makes the two sites bit-for-bit the same software, which
+    # Principle 3 asks for and which the sm_89-only build cannot give. Safe to
+    # do because it was measured, not assumed -- the two builds return
+    # identical single-point energies on all 11 terms (see the commit that
+    # added provenance to 09b). The sm_89 build is left in place, unused.
+    export ALCHEMI_GMX="${ALCHEMI_ROOT}/.local/gromacs-2025.6-multi"
+    ;;
+  *)
     export ALCHEMI_CUDA=/usr/local/cuda-12.9
     export ALCHEMI_SITE=desktop
-fi
+    # The desktop is Zen 5 and its build is AVX_512; the gpfs builds are
+    # AVX2_256 for EPYC 7543. These are not interchangeable in either
+    # direction, which is why GROMACS is never synced between sites.
+    export ALCHEMI_GMX="${ALCHEMI_ROOT}/.local/gromacs-2025.6"
+    ;;
+esac
+
+# The pool a worker belongs to: whose locks it can see. Two workers with the
+# same pool are kept apart by the per-run mkdir lock -- measured on gpfs at
+# 200 races between ada and syntax, exactly one winner every time, and the
+# loser able to read the winner's owner.json in all 200. Two workers in
+# DIFFERENT pools cannot see each other at all, and nothing but the work split
+# keeps them off the same run.
+case "${ALCHEMI_ROOT}" in
+  /gpfs/*) export ALCHEMI_POOL=gpfs ;;
+  *)       export ALCHEMI_POOL=desktop ;;
+esac
 
 case ":${PATH}:" in
     *":${ALCHEMI_GMX}/bin:"*) ;;

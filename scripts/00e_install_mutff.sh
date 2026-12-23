@@ -34,7 +34,10 @@ ALCHEMI_QUIET=1 source scripts/00f_env.sh
 FFS=(amber14sbmut.ff amber99sb-star-ildn-mut.ff)
 
 SRC="$(${ALCHEMI_ENV}/bin/python -c 'import pmx, pathlib; print(pathlib.Path(pmx.__file__).parent / "data" / "mutff")')"
-DST="${ALCHEMI_ROOT}/.local/gromacs-2025.6/share/gromacs/top"
+# Whichever GROMACS this site actually runs, not a fixed path: /gpfs now
+# carries two builds and the force fields have to live in the one that is
+# used, or grompp resolves the #include against a top dir without them.
+DST="${ALCHEMI_GMX}/share/gromacs/top"
 
 [[ -d "$SRC" ]] || { echo "pmx mutff not found at $SRC" >&2; exit 1; }
 [[ -d "$DST" ]] || { echo "GROMACS top dir not found at $DST" >&2; exit 1; }
