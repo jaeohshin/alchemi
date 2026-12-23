@@ -1597,3 +1597,65 @@ more than the pooled scatter of about 1.1 kcal/mol. On the single-run figures
 available now that difference would be +1.632 against a no-water mean of -1.337,
 i.e. ~3.0 kcal/mol, but a two-against-two comparison at this scatter is not
 something to quote, and r12 and r3 both have to land first.
+
+## 5s. The CUDA fault does not reproduce in isolation, and it tracks a node
+
+`cudabugE` (505217) ran the diagnostic with the margin sections 5q said it
+needed: **20000 steps**, four times the window the fault must lie inside, under
+both MPS conditions, twice each, on `A_036__A_043`'s water `eq0.tpr`. All four
+arms:
+
+```
+mps_long:     ran 20000 steps clean (last logged step 20000)
+mps_long_2:   ran 20000 steps clean (last logged step 20000)
+nomps_long:   ran 20000 steps clean (last logged step 20000)
+nomps_long_2: ran 20000 steps clean (last logged step 20000)
+```
+
+The production command line is now known to be identical, which closes the last
+easy escape. From the failing run's own log:
+
+```
+gmx mdrun -deffnm eq0 -ntmpi 1 -ntomp 5 -nb gpu -pme gpu -bonded gpu \
+          -pin on -pinoffset 0 -pinstride 1
+```
+
+— the same flags and the same thread count the diagnostic used. So **the input
+file, the build, the MPS daemon, the command line and the run length are all
+cleared**, and MPS in particular is exonerated: it is not the thing to change
+in 09h, which is just as well, since the daemon is worth a measured 3.09x on
+the switching stage.
+
+What the diagnostics could not vary is **where they ran**. Every clean arm —
+C, D and E — landed on **syn05**. Both tier-B attempts that died landed on
+**syn07**:
+
+| job | node | elapsed | outcome |
+|---|---|---|---|
+| 504021_1 | syn07 | 00:01:11 | CUDA fault |
+| 504266_1 | syn07 | 00:01:11 | CUDA 700, eq0 and eq1 |
+| C / D / E | syn05 | — | 7 arms, all clean |
+
+Two failures at **identical elapsed time, to the second**, is far too
+repeatable for a random memory fault, and it is the same 71 s both times. Both
+ran from the `a40` partition on A40 cards, so the card *model* is not the
+variable. One detail worth checking rather than believing: syn07 advertises
+`gpu:A40:7` where syn05 has 8 and syn06 has 6 — an odd count for a GPU server,
+though node configurations differ legitimately and 6 is odd in the same way.
+
+Two things this does **not** establish. Co-residency is not the mechanism:
+504021_1 died on syn07 at 04:03 with no other job of ours on the node, and the
+two `sw200b` tasks that joined syn07 at 04:05 and 04:14 have since run for over
+two hours beside a third MPS daemon without trouble. And my earlier note that
+the fault had appeared "across three nodes" rests on logs that are no longer on
+disk; it should be treated as unverified rather than as evidence against a
+single-node explanation, since the two instances that *can* still be checked
+both say syn07.
+
+`cudabugF` (505247) is E pinned to `--nodelist=syn07`, recording the physical
+card's index, UUID and uncorrected ECC count along with any MPS daemons already
+present, so a failure can be attributed to the node or to one card inside it.
+It is queued behind syn07's own GPUs. If it fails there having passed on syn05,
+the tier-B cost measurement was never blocked by anything about the protocol —
+it was blocked by a machine, and the fix is a `--exclude` on submission rather
+than any change to the method.
