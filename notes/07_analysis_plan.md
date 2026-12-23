@@ -703,3 +703,84 @@ driver started immediately after this one and should finish inside two hours.
 Gate 4's gaff2 closure also tightened as a side effect of `A_020__A_050` gaining
 a second replicate: **+0.774 +- 0.525 (1.5 sigma)**, from +-0.666. Still inside
 its own standing warning that at this error "ok" means "not measured".
+
+---
+
+## 5h. The 15 ns treatment arm landed, and it argues AGAINST raising equil_ns naively
+
+`A_020__A_050` [gaff2] **r6** completed (502394_2, 3.83 h, `equil_ns_complex`
+15.0, `equil_ns_water` 6.0 — the complex leg lengthened, the water leg left
+alone, as 5c designed it). r5, the second treatment seed, has its complex leg
+switches done and is on the water leg.
+
+**ddG BAR = -1.513 +- 0.198.** The flag-off replicates gave +2.691 and +1.886.
+That is a move of **-3.4 kcal/mol** from r4.
+
+### The whole swing is in the leg that was lengthened
+
+| run | complex dG | water dG | ddG | complex equil |
+|---|---|---|---|---|
+| r1 | -29.52 | -40.78 | **+2.691** | 6 ns |
+| r4 | -34.54 | -42.43 | **+1.886** | 6 ns |
+| **r6** | **-49.54** | -43.21 | **-1.513** | **15 ns** |
+
+The water leg is steady across all three: -40.78, -42.43, -43.21, a spread of
+2.4 kJ/mol. The complex leg moved -29.52 -> -34.54 -> **-49.54**. The two 6 ns
+runs differ by 5.0 kJ/mol at the *same* setting, so same-setting scatter on this
+leg is about 5 kJ; r6 sits **15 kJ beyond r4**, three times that. It is not
+scatter.
+
+### Against the registered predictions
+
+**Prediction 1 (primary) — partially met, and the partial is the point.** It
+asked for |drift| below the flag floor (5.2 kJ/mol) *and* below 2 sigma.
+Measured on r6's complex leg: reverse drift **-5.49 kJ/mol at 2.74 sigma**,
+halves **2.4 sigma**. Against r1 (-10.79, 4.16 sigma, halves 4.3) and r4
+(-11.78, 5.10 sigma, halves 4.4), the drift has roughly **halved** — but it has
+not cleared the bar. **15 ns is better and still not converged.**
+
+**Prediction 4 (registered as risky) — falsified in direction.** It said ddG
+should move *toward* the triangle-closure requirement of +1.917 +- 0.372. It
+moved **away**, past the requirement and out the other side by 3.4 kcal/mol.
+
+### The uncomfortable implication, stated plainly
+
+**The cycle closed better at the setting the drift diagnostic calls wrong.** At
+6 ns, triangle 1 closes to +0.774 +- 0.525. Substituting r6 for the flag-off
+mean would open it by about 3.8 kcal/mol. Either the closure at 6 ns was
+compensating errors cancelling, or lengthening one leg of one edge has
+introduced an error of its own. Cycle closure cannot tell those apart, which is
+exactly the failure mode `notes/06` Principle 1's corollary warns about.
+
+### A limitation of this test, which is mine and not the protocol's
+
+5c lengthened **only the complex leg**. That was defensible when the hypothesis
+was "A_050's bound end state has not converged" — but this edge's **water leg
+carries its own drift**: reverse 3.40 sigma on r4, 3.16 sigma on r6, halves 3.1
+sigma, and it was never lengthened. Running the two legs at different
+equilibration lengths is not obviously more correct than running both at 6 ns;
+it is a **different** inconsistency, and ddG is a difference of the two legs. So
+this measurement cannot distinguish:
+
+- *6 ns biased the complex leg by 15-20 kJ/mol, and 15 ns is closer to the
+  truth*; from
+- *15 ns on one leg against 6 ns on the other is itself the error.*
+
+**What it does establish**, and this part is solid: the complex ddG of this edge
+is **not converged at 6 ns**, it has moved monotonically with equilibration
+length, and it is **still drifting at 15 ns**. We have not found the converged
+value. We have shown where it is not.
+
+### What this does to decision A1
+
+It makes it harder, not easier, and that is the honest report. "Raise equil_ns"
+looked like a remedy this morning. Tonight it looks like a change that moves a
+tier-A edge by 3.4 kcal/mol in the direction that *breaks* the only internal
+consistency check the project has, on a leg that is still drifting afterwards,
+measured on **one run** of the **worst edge in the set** — chosen precisely
+because it was the worst, so it is the least representative one available.
+
+A1 should not be decided on this. What it should trigger is a test that
+lengthens **both** legs, and on an edge that is not the pathological one.
+Registering that is for the user to approve; it is a parameter study wider than
+anything 5c scoped, and the 430 held ada tasks stay held.
