@@ -39,6 +39,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -180,7 +181,56 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def lock_state(edge: str, ff: str, rep: int, steal_after_h: float) -> tuple[str, dict | None]:
+# One sacct call per distinct job id, not per lock. queue() asks about every
+# (edge, ff, replicate) it considers -- 648 of them for the full network at 3
+# replicates -- and an uncached subprocess each would turn --status into a
+# two-minute command. The answers are only read while a queue is being built,
+# which is seconds, so caching inside one run is safe; a long-lived --serve
+# process builds a new queue each cycle and a stale "this job is over" would
+# only ever make it steal a lock whose job is, in fact, over.
+_SACCT_CACHE: dict[str, bool | None] = {}
+
+
+def slurm_job_over(site: str) -> bool | None:
+    """Has the SLURM job that took this lock finished? None = cannot tell.
+
+    The pid in a lock is only meaningful on the host that wrote it, so a worker
+    on any other node had to fall back to --steal-after, 36 hours. That is the
+    right default for a lock we know nothing about, and far too patient for one
+    whose owner SLURM can be asked about directly: a requeued, preempted,
+    scancelled or node-failed task leaves its lock behind -- measured, on
+    2026-12-23, after `scontrol requeue` on two tasks -- and every other node
+    then refused that run for a day and a half.
+
+    The site string carries the job id (09h passes "${ALCHEMI_SITE}-${JOB_ID}"),
+    and sacct answers from any node. Unknown job, no sacct, or any error means
+    None and the caller keeps the patient behaviour.
+    """
+    m = re.search(r"-(\d+)$", site or "")
+    if not m:
+        return None
+    jid = m.group(1)
+    if jid in _SACCT_CACHE:
+        return _SACCT_CACHE[jid]
+    _SACCT_CACHE[jid] = None          # so an exception below is not retried 648 times
+    try:
+        r = subprocess.run(["sacct", "-n", "-X", "-j", jid, "-o", "State"],
+                           capture_output=True, text=True, timeout=20)  # noqa: E501
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    states = [line.strip().split()[0] for line in r.stdout.splitlines() if line.strip()]
+    if not states:
+        return None
+    alive = {"RUNNING", "PENDING", "REQUEUED", "REQUEUE_HOLD", "RESIZING",
+             "SUSPENDED", "COMPLETING", "CONFIGURING"}
+    _SACCT_CACHE[jid] = not any(st in alive for st in states)
+    return _SACCT_CACHE[jid]
+
+
+def lock_state(edge: str, ff: str, rep: int, steal_after_h: float,
+               site: str | None = None) -> tuple[str, dict | None]:
     """free / held / stale — and the owner record when there is one."""
     p = lock_path(edge, ff, rep)
     if not p.exists():
@@ -188,11 +238,21 @@ def lock_state(edge: str, ff: str, rep: int, steal_after_h: float) -> tuple[str,
     owner = read_lock(p)
     if owner is None:
         return "stale", None
+    # A lock taken by *this* SLURM job, on whatever node it ran on last time.
+    # Only the same job id can match and a job id is unique, so this is the
+    # requeue case and nothing else: the job is back and the lock is its own.
+    if site and owner.get("site") == site:
+        return "stale", owner
     if owner.get("host") == socket.gethostname():
         return ("held" if pid_alive(int(owner.get("pid", -1))) else "stale"), owner
     try:
         age_h = (time.time() - p.stat().st_mtime) / 3600
     except OSError:
+        return "stale", owner
+    # Not our host and not our job: ask SLURM before falling back to patience,
+    # but not for a lock taken minutes ago -- that one is live until shown
+    # otherwise, and it is the common case.
+    if age_h > 0.1 and slurm_job_over(owner.get("site", "")):
         return "stale", owner
     return ("stale" if age_h > steal_after_h else "held"), owner
 
@@ -200,7 +260,7 @@ def lock_state(edge: str, ff: str, rep: int, steal_after_h: float) -> tuple[str,
 def take_lock(edge: str, ff: str, rep: int, site: str, steal_after_h: float) -> bool:
     p = lock_path(edge, ff, rep)
     p.parent.mkdir(parents=True, exist_ok=True)
-    state, owner = lock_state(edge, ff, rep, steal_after_h)
+    state, owner = lock_state(edge, ff, rep, steal_after_h, site)
     if state == "held":
         return False
     if state == "stale":
@@ -247,7 +307,8 @@ def shard_of(key: str, n: int) -> int:
 def queue(rows: list[dict], state: dict, max_failures: int,
           steal_after_h: float, ff_filter: str | None,
           reps: tuple[int, ...], only: set[str] | None = None,
-          shard: tuple[int, int] | None = None) -> list[dict]:
+          shard: tuple[int, int] | None = None,
+          site: str | None = None) -> list[dict]:
     out = []
     for rep in reps:
         batch = []
@@ -266,7 +327,7 @@ def queue(rows: list[dict], state: dict, max_failures: int,
                 att = state["attempts"].get(key, {})
                 if att.get("failures", 0) >= max_failures:
                     continue
-                lk, owner = lock_state(edge, ff, rep, steal_after_h)
+                lk, owner = lock_state(edge, ff, rep, steal_after_h, site)
                 if lk == "held":
                     continue
                 batch.append({"edge": edge, "ff": ff, "replicate": rep,
@@ -573,7 +634,7 @@ def main() -> None:
         return
 
     q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
-              only, shard)
+              only, shard, opts.site)
 
     # Said once, before any of --status, --list or --run report anything, so
     # that the command used to ask "what would I take" shows it too.
