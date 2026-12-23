@@ -1645,3 +1645,36 @@ majority of the network at 57 of 108 edges — runs at 50 ps, a quarter of their
 baseline, and our 4 charge bridges at 200 ps against their 500. Changing it is a
 parameter change across a cycle-closed network and so a rerun of everything
 done: the user's call, recorded here as a measured deviation, not a decision.
+
+## A monitoring check that reported a healthy run as dead (2026-12-24)
+
+`/usr/bin/find` on the desktop is **bfs 4.1.1, not GNU findutils**, and bfs
+rejects GNU's relative timestamp forms:
+
+    $ find <file> -newermt "-10 minutes"
+    bfs: error: Invalid timestamp.
+    Supported timestamp formats are ISO 8601-like, e.g. 2026-12-24T00:58:45
+
+At 00:58 this was being used to check whether the live run was still writing,
+with stderr sent to `/dev/null` as monitoring commands usually are. bfs exited
+1 having printed nothing, so the check read as **"no files written in ten
+minutes"** on a run whose GPU was at 99% — indistinguishable from a stall. The
+run was in fact writing 40 files per ten minutes: `switchBA/dhdl46.xvg` had been
+written 16 seconds earlier, which `stat` showed immediately.
+
+Acting on that reading would have meant restarting a healthy driver and
+discarding 3 hours of finished equilibration.
+
+**Use `-mmin -N`**, which bfs accepts and GNU find accepts too, and do not
+silence stderr on a check whose silence is itself the alarming answer. The
+general form of the mistake: a check that fails closed, with its failure routed
+to `/dev/null`, reports the emergency rather than its own breakage.
+
+Progress of a live run also moves between files, which is the other half of why
+mtime checks mislead here. In order: `eq0.log`/`eq1.log` while equilibrating,
+then `switchAB/dhdl*.xvg`, then `switchBA/dhdl*.xvg`. `logs/driver.log` writes
+only at run boundaries and `logs/campaign/<edge>_<ff>_r<n>.log` only at phase
+boundaries, so an hour of silence in either is normal mid-run. The cheapest
+sound check is the working directory of the running mdrun itself:
+
+    ls -l /proc/$(pgrep -f 'gmx mdrun' | head -1)/cwd
