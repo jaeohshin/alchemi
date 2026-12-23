@@ -49,6 +49,19 @@ R-group reaches into a buried-water pocket may be systematically wrong by an
 amount we cannot bound. **This is the weakest of the five rules here** and the
 one most worth a second opinion.
 
+> **Superseded in part, 2026-12-23 — see `notes/09`.** A PDB survey and a
+> measurement on our own runs replaced most of the argument above with numbers.
+> There is **no DENV ligand complex in the PDB to copy waters from**, so the
+> option this rule was weighing never existed. For the pocket the draft stands,
+> now measured: the S1 and catalytic waters are displaced by the ligand and the
+> S2 bridge is filled by bulk solvent in 11 of 12 frames.
+>
+> But one conserved water at 0% SASA sits ~7 Å *below* the S1 floor, outside the
+> 6 Å radius `09r` searched, and it is **occupied in one end state and empty in
+> the other in 3 of 6 edges** — read over whole trajectories, not snapshots.
+> That is now a separate open item with its own three options in `notes/09` §5,
+> and it is the part of rule 0 that is not settled.
+
 ---
 
 ## 1. Mixed-tier triangles — 17 of 36
