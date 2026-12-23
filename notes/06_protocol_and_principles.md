@@ -1503,6 +1503,40 @@ already flags as untested on a shared node. That is now the hypothesis worth
 testing, and it is testable cheaply: re-run the same `eq0.tpr` with the MPS
 daemon not started.
 
+**05:35 — the decisive observation: two different CUDA codes on identical
+input.** `A_036__A_043`'s water leg was attempted a third time. The structure
+was not rebuilt (`[water] exists, skipping`), the interrupted checkpoints were
+discarded, and `eq0` ran from the same `eq0.tpr` as attempt 2. It died at the
+same point, after the same 71 seconds, with
+
+    CUDA error #700 (cudaErrorIllegalAddress)
+
+where attempt 2 on that identical file gave **#717
+(cudaErrorInvalidAddressSpace)**. The three attempts in order:
+
+| attempt | water structure | outcome |
+|---|---|---|
+| 1 | built fresh, EM Fmax 497.3 | eq0 ran 6 ns, **eq1** LINCS explosion at step 4 |
+| 2 | rebuilt, EM Fmax 499.8 | **eq0** CUDA **#717** at 71 s |
+| 3 | **reused attempt 2's** | **eq0** CUDA **#700** at 71 s |
+
+**A deterministic input producing two different fault codes is not a topology
+fault.** That is what cudabugB's header assumed — *"So it tracks the topology,
+not the hardware"* — and it is now contradicted on its own terms. Nor is the
+structure to blame: attempts 2 and 3 share it, and only one of them was ever
+rebuilt by hand.
+
+So **CUDA 700 has now appeared on `A_029__A_033`, `A_005__A_033` and
+`A_036__A_043`** — two of the three sharing no species with A_033 — across
+three nodes and both high and low concurrency of our own. Hypothesis 1 is not
+tenable as the explanation.
+
+**Diagnostic 504974 (`cudabugC`) queued**, modelled on cudabugB but aimed at
+this edge's `water/eq0.tpr` and at the two factors never tested: it starts **no
+MPS daemon**, and it runs the same offload under both the multi-arch and the
+single-arch sm_89 build, with an all-CPU arm as the reference that says whether
+the structure is sound. 25 minutes, one GPU, inside the project's six.
+
 **A third hypothesis, checked and dismissed.** Every job on the node reports
 `MPS serving CUDA_VISIBLE_DEVICES=0`, and the failing mdrun carried
 `-pin on -pinoffset 0 -pinstride 1` while GROMACS printed *"Overriding thread
