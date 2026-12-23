@@ -808,11 +808,19 @@ seed. Five replicates of this edge now exist:
 | r5 | **+2.304** | 0.670 | **15** / 6 ns | 15 ns treatment |
 | r6 | **-1.513** | **0.198** | **15** / 6 ns | 15 ns treatment |
 | r7 | **+4.218** | 0.355 | 6 / 6 ns | `--minimise-end-states` |
+| r8 | **+2.058** | — | 6 / 6 ns | `--minimise-end-states` (arrived 23:15) |
 
-- 6 ns (n=3): mean **+2.932**, SD **1.184**
-- 15 ns (n=2): mean **+0.395**, SD **2.699**
-- full range **5.731 kcal/mol**, against a cycle-closure requirement of
-  +1.917 +- 0.372
+> **CORRECTED by section 5l.** The three lines that stood here pooled r7 — a
+> `--minimise-end-states` run, as this very table says — into the "6 ns"
+> group, giving *6 ns (n=3): mean +2.932, SD 1.184*. The table was right and
+> the arithmetic under it was not. By arm, with r8 added:
+
+- 6 ns, flag off (r1, r4): n=2, mean **+2.289**, SD **0.569**
+- 15 ns (r5, r6): n=2, mean **+0.396**, SD **2.699**
+- 6 ns, `--minimise-end-states` (r7, r8): n=2, mean **+3.138**, SD **1.527**
+- full range across all six **5.731 kcal/mol**, against a cycle-closure
+  requirement of +1.917 +- 0.372 — but **within the planned protocol the spread
+  is 0.805**, over two runs. The 5.731 is a range across three protocols.
 
 ### What 5h got wrong, and why
 
@@ -1006,3 +1014,95 @@ is more precise, by 1.2x"* and *"no better"*. Seeded at 20261223 and raised to
 2000 draws (30 work values cost nothing to resample); three consecutive gate
 runs now print 1.60 kJ/mol identically. A verdict that moves when nothing moved
 is not a verdict, and this one was feeding a switch-length decision.
+
+## 5l A run that cannot say which protocol made it is not a replicate of anything
+
+`A_020__A_050:gaff2:r8` arrived from syntax at 23:15 (BAR **+2.058**), the
+second `--minimise-end-states` seed on that edge. Collecting it exposed a chain
+of four defects that between them had made a protocol arm invisible to the
+analysis machine, and had already corrupted one number in section 5i.
+
+### The arm left no trace in its own output
+
+`--minimise-end-states` is a 09a flag. 09b detects it the right way -- by
+whether `em1.gro` exists, the file, not a flag -- and starts eq1 from it. But:
+
+- **`edge_summary.json` did not record it.** 09g's own docstring calls that
+  file the single source of truth for a run, and for this it was silent.
+- **The job log records the edge and not the flag.** `logs/rbfe_502721_1.out`
+  names `A_002__A_020 [gaff2] r8` and nothing about how it was built.
+- **`em1.gro` is removed by `tidy()`**, so the evidence 09b used is gone by the
+  time anyone reads the run. Checked on all six replicates of `A_020__A_050`:
+  no `em1.gro` anywhere.
+- **09q never carried the one file that does record it.** The per-run campaign
+  log holds 09a's command line verbatim and 09b's own `eq1: starting from
+  em1.gro (state B was minimised)`, but it lives in `logs/campaign/`, outside
+  `outputs/pmx_runs/`, and the collector's rsync only ever looked at the run
+  tree.
+
+So on the desktop, the five flag-on runs were indistinguishable from baseline.
+
+### And 09j duly averaged across them
+
+With nothing on disk to tell the arms apart, 09j globbed `r*` and pooled
+whatever it found:
+
+    A_020__A_050 [gaff2]  n=6  ddG = +1.941 +- 1.89 kcal/mol
+
+Six runs, three protocols: two baseline, two with a 15 ns complex leg, two with
+state-B minimisation. That mean is of nothing, and the +-1.89 is a scatter no
+protocol has -- it is the treatments, read as noise. The arms were deliberate;
+the pooling was not.
+
+### Fixed in four places
+
+1. **09b** writes `state_b_minimised` into the summary, from the same
+   `em1.gro` test it already uses, while the file still exists.
+2. **09q** rsyncs `logs/campaign/` alongside the run tree, and backfills
+   `state_b_minimised` onto any run whose summary predates the field, stamped
+   with `state_b_minimised_source` naming the log it was read from so it is
+   never mistaken for a field the run itself wrote. Run tonight: **27 runs
+   stamped**, and the five it marked flag-on are *exactly* the five listed in
+   `jobs_bstate.txt` -- `A_002__A_020` r8/r9, `A_020__A_050` r7/r8,
+   `A_029__A_033` r7. Two independent records agreeing is what makes this a
+   recovery rather than a guess.
+3. **09j** compares every run against `production_plan.csv` and keeps only the
+   planned arm in the mean, listing each departure by name and value in both
+   the printed flags and a `set_aside` block in the JSON.
+4. **09q** also treats a provenance field as a result field for cross-site
+   comparison, so two sites that ran one edge under different arms now read as
+   a conflict rather than agreement.
+
+### What that changes
+
+**Section 5i's "6 ns (n=3): mean +2.932, SD 1.184" was wrong** and is corrected
+above: it counted r7, which its own table labels `--minimise-end-states`, as a
+6 ns replicate. By arm the edge reads 6 ns flag-off **+2.289** (n=2, SD 0.569),
+15 ns **+0.396** (n=2, SD 2.699), flag-on **+3.138** (n=2, SD 1.527).
+
+**Section 5i's conclusion survives, on cleaner ground.** The thing that is wild
+on this edge is the 15 ns arm itself -- its two seeds sit **3.817 kcal/mol**
+apart, against 0.805 between the two baseline runs. So it is not that a
+treatment moved the edge; it is that one arm cannot hold a value. No
+equilibration effect is measurable here, as 5i said, and now for a reason that
+does not depend on pooling arms.
+
+**Section 5j is unaffected.** Its harmlessness test was flag-off n=5 against
+flag-on n=2 on `A_002__A_020`, and the backfill confirms r8 and r9 are the only
+flag-on runs of that edge. 09j now prints that same split by itself:
+`-0.680 +- 0.14` over 5, with r8 and r9 set aside.
+
+**`A_029__A_033` has no baseline number at all**, and 09j now says so: *"NO
+replicate ran the planned protocol: every run of this edge is a treatment arm."*
+Its only finished run is the flag-on r7, because the baseline dies in 10-16 s.
+That is the whole point of decision A2, stated by the aggregator rather than by
+me.
+
+### One thing deliberately not changed
+
+Gate Q4 reads **r1 of each edge**, not 09j's aggregate: gaff2 closure
+`-0.698 / +2.691 / -1.219 = +0.774 +- 0.525 (1.5 sigma)`. Now that
+`A_002__A_020` has 5 planned replicates and `A_020__A_050` has 2, the same
+triangle on aggregates would read **+0.389 +- 0.673 (0.58 sigma)** -- a better
+number from more data. Changing what Q4 consumes changes a gate verdict, so it
+is left alone and recorded here as decision **A4** for the user.

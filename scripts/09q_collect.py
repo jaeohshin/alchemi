@@ -84,6 +84,38 @@ WANTED = ("edge_summary.json", "results.txt", "calibration.json",
 RESULT_FIELDS = ("ddG_BAR_kcal", "ddG_BAR_err_kcal", "ddG_CGI_kcal",
                  "ddG_JARZ_kcal", "n_switches", "switch_ps", "equil_ns")
 
+# Protocol provenance. Two sites that ran one edge under different arms have
+# not computed the same thing, however close the two numbers land, so a
+# difference here is a conflict and not a site comparison. Compared only where
+# BOTH sides carry a value: a run written before 09b recorded the field says
+# nothing about its arm, and silence must not read as disagreement.
+PROVENANCE_FIELDS = ("state_b_minimised", "equil_ns_complex", "equil_ns_water")
+
+# The campaign log is the only place a run built before 2026-12-23 records
+# which protocol arm it belongs to. 09a's command line is echoed into it, so
+# --minimise-end-states is there verbatim, and 09b prints "state B was
+# minimised" when eq1 starts from em1.gro. The summary did not carry that, the
+# job log records the edge but not the flag, and em1.gro is removed by tidy --
+# so without this log the five --minimise-end-states runs are, on the analysis
+# machine, indistinguishable from baseline. 09b now writes the field itself;
+# this exists to repair the runs that predate it.
+CAMPAIGN_LOG_REL = "logs/campaign"
+BSTATE_MARKERS = ("--minimise-end-states", "state B was minimised")
+
+
+def campaign_log_name(key: str) -> str:
+    edge, ff, rep = key.split(":")
+    return f"{edge}_{ff}_{rep}.log"
+
+
+def arm_from_log(log: Path) -> int | None:
+    """Was this run built with --minimise-end-states? None if we cannot tell."""
+    try:
+        text = log.read_text(errors="replace")
+    except OSError:
+        return None
+    return int(any(m in text for m in BSTATE_MARKERS))
+
 
 def sh(cmd: list[str]) -> int:
     print("$ " + " ".join(cmd))
@@ -98,7 +130,16 @@ def fetch(pool: str) -> int:
     cmd = ["rsync", "-az", "--info=stats1", "--include=*/"]
     cmd += [f"--include={w}" for w in WANTED]
     cmd += ["--exclude=*", f"{host}:{remote}/outputs/pmx_runs/", f"{dest}/"]
-    return sh(cmd)
+    rc = sh(cmd)
+    if rc != 0:
+        return rc
+    # The campaign logs, separately: they live outside outputs/pmx_runs, and
+    # they are the only record of a pre-2026-12-23 run's protocol arm. A few
+    # hundred KB, so no reason to be selective about which.
+    logs = STAGE_ROOT / pool / "_campaign_logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    return sh(["rsync", "-az", "--info=stats1",
+               f"{host}:{remote}/{CAMPAIGN_LOG_REL}/", f"{logs}/"])
 
 
 def runs_in(tree: Path) -> dict[str, Path]:
@@ -128,6 +169,12 @@ def compare(a: dict, b: dict) -> tuple[bool, list[str]]:
     for k in RESULT_FIELDS:
         x, y = a.get(k), b.get(k)
         if x is None and y is None:
+            continue
+        if x != y:
+            diffs.append(k)
+    for k in PROVENANCE_FIELDS:
+        x, y = a.get(k), b.get(k)
+        if x is None or y is None:
             continue
         if x != y:
             diffs.append(k)
@@ -279,6 +326,44 @@ def main() -> int:
             print("\n== backfilled diagnostic files onto runs already here")
             for key, n in sorted(filled.items()):
                 print(f"  {key:46s} {n} file(s)")
+
+    # Which protocol arm each run belongs to. 09b records it from 2026-12-23
+    # on; every run before that is silent about it, and a run that cannot say
+    # which protocol produced it is not a replicate of anything -- 09j pooled
+    # six replicates of A_020__A_050 from three different arms into one mean
+    # because nothing on disk distinguished them. Repaired from the campaign
+    # log, the only surviving witness, and stamped with where it came from so
+    # the field is never mistaken for one the run itself wrote.
+    if opts.apply:
+        logs = STAGE_ROOT / opts.pool / "_campaign_logs"
+        stamped = []
+        for key, path in sorted(runs_in(RUN_ROOT).items()):
+            d = load(path)
+            if d is None or "state_b_minimised" in d:
+                continue
+            # A run computed here has its campaign log here; one computed on
+            # the cluster has it in the staged copy. Try both, nearest first.
+            name = campaign_log_name(key)
+            src = next((p for p in (ROOT / CAMPAIGN_LOG_REL / name,
+                                    logs / name) if p.exists()), None)
+            arm = arm_from_log(src) if src else None
+            if arm is None:
+                continue
+            d["state_b_minimised"] = arm
+            d["state_b_minimised_source"] = (
+                f"backfilled by 09q from {src.relative_to(ROOT)}; the run's "
+                f"own summary predates the field and em1.gro was already "
+                f"tidied")
+            path.write_text(json.dumps(d, indent=2) + "\n")
+            stamped.append((key, arm))
+        on = [k for k, a in stamped if a]
+        if stamped:
+            print(f"\n== protocol arm backfilled onto {len(stamped)} run(s) "
+                  f"from the campaign log")
+            if on:
+                print(f"  --minimise-end-states: {', '.join(on)}")
+            else:
+                print("  none of them used --minimise-end-states")
 
     if conflict:
         print("\nexit 2: at least one run was computed at both sites")

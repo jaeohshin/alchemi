@@ -839,6 +839,23 @@ def main() -> None:
         "equil_ns_complex": float(p.get("equil_ns_complex")
                                   or p["equil_ns"]),
         "equil_ns_water": float(p.get("equil_ns_water") or p["equil_ns"]),
+        # Which protocol arm this run belongs to, read from the same em1.gro
+        # that decides where eq1 starts -- the file, not a flag.
+        #
+        # WHY IT IS HERE. It was not, and on 2026-12-23 that cost us the
+        # reproducibility of a whole arm. The five --minimise-end-states runs
+        # (A_002__A_020 r8/r9, A_020__A_050 r7/r8, A_029__A_033 r7) were
+        # indistinguishable from baseline in their own summaries, em1.gro had
+        # already been tidied, and the job log records the edge but not the
+        # flag. The only surviving trace was logs/campaign/<edge>_<ff>_r<n>.log
+        # on the computing site, which 09q did not carry to the desktop. So the
+        # analysis machine held six replicates of A_020__A_050 from three
+        # different protocols with nothing on disk to tell them apart, and 09j
+        # duly averaged them into one number. A run that cannot say which
+        # protocol produced it is not a replicate of anything.
+        "state_b_minimised": int(any(
+            (RUN_ROOT / args.edge / args.ff / f"r{args.replicate}" / leg
+             / "em1.gro").exists() for leg in ("complex", "water"))),
         # Recorded so that wall times are only ever compared like with like: the
         # tier-A pilot switched serially and cost 3x what the MPS pipeline does.
         "par": args.par, "ntomp": args.ntomp, "eq_ntomp": args.eq_ntomp,

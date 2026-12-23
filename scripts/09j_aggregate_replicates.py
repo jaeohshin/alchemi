@@ -41,6 +41,46 @@ PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
 T95 = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571}
 
 
+def _plan_row(edge: str) -> dict:
+    try:
+        for row in csv.DictReader(PLAN.open()):
+            if row["edge_id"] == edge:
+                return row
+    except OSError:
+        pass
+    return {}
+
+
+def off_plan(edge: str, s: dict) -> list[str]:
+    """How this run's protocol departs from the plan, in words. Empty = baseline.
+
+    REPLICATES OF DIFFERENT PROTOCOLS ARE NOT REPLICATES. This script used to
+    glob r* and average whatever it found, and on 2026-12-23 that produced
+    "A_020__A_050 [gaff2] n=6 ddG = +1.941 +- 1.89" from six runs belonging to
+    three arms: two baseline, two with a 15 ns complex leg (section 5c), and
+    two with --minimise-end-states (section 5j). Pooling them manufactures a
+    scatter that no protocol has and hides the treatment each arm was built to
+    measure. The arms are deliberate; the pooling was not.
+    """
+    row = _plan_row(edge)
+    out = []
+    want_eq = float(row["equil_ns"]) if row.get("equil_ns") else None
+    for leg in ("complex", "water"):
+        got = s.get(f"equil_ns_{leg}")
+        if want_eq is not None and got is not None and float(got) != want_eq:
+            out.append(f"{leg} equil {got} ns (plan {want_eq:g})")
+    want_sw = int(row["switch_ps"]) if row.get("switch_ps") else None
+    got_sw = s.get("switch_ps")
+    if want_sw is not None and got_sw is not None and int(got_sw) != want_sw:
+        out.append(f"switch {got_sw} ps (plan {want_sw})")
+    arm = s.get("state_b_minimised")
+    if arm is None:
+        out.append("arm unknown (no state_b_minimised; run 09q --apply)")
+    elif arm:
+        out.append("--minimise-end-states")
+    return out
+
+
 def aggregate(edge: str, ff: str) -> dict | None:
     d = RUN_ROOT / edge / ff
     reps: dict[int, dict] = {}
@@ -59,6 +99,16 @@ def aggregate(edge: str, ff: str) -> dict | None:
                 pass
     if not reps:
         return None
+
+    # Keep the baseline arm and set the rest aside by name. Never pool.
+    reps_all = dict(reps)
+    variants = {n: off_plan(edge, s) for n, s in reps.items()}
+    aside = {n: v for n, v in variants.items() if v}
+    baseline = {n: s for n, s in reps.items() if not variants[n]}
+    if baseline:
+        reps = baseline
+    # If the plan's own arm has no runs at all, there is nothing to fall back
+    # to: say so rather than silently quote one treatment as the edge.
 
     order = sorted(reps)
     vals = [reps[n]["ddG_BAR_kcal"] for n in order]
@@ -88,6 +138,15 @@ def aggregate(edge: str, ff: str) -> dict | None:
     err = max(cands) if cands else None
 
     flags: list[str] = []
+    for i in sorted(aside):
+        v = reps_all[i].get("ddG_BAR_kcal")
+        shown = f"ddG {v:+.3f} kcal/mol, " if isinstance(v, (int, float)) else ""
+        flags.append(f"r{i} is NOT a replicate of this number — "
+                     f"{'; '.join(aside[i])} — {shown}set aside")
+    if not baseline:
+        flags.append("NO replicate ran the planned protocol: every run of this "
+                     "edge is a treatment arm, so the number above is one "
+                     "treatment, not this edge")
     if n < 3:
         flags.append(f"only {n} of 3 replicates finished — "
                      f"the spread is not yet an uncertainty estimate")
@@ -149,6 +208,11 @@ def aggregate(edge: str, ff: str) -> dict | None:
         "is_charge_bridge": first.get("is_charge_bridge"),
         "n_replicates": n,
         "replicates": order,
+        # The runs of this edge that are NOT in the mean above, and why. An
+        # empty dict means every finished run ran the planned protocol.
+        "set_aside": {str(i): {"why": aside[i],
+                               "ddG_BAR_kcal": reps_all[i].get("ddG_BAR_kcal")}
+                      for i in sorted(aside)},
         "ddG_per_replicate_kcal": {str(k): reps[k]["ddG_BAR_kcal"] for k in order},
         "bootstrap_err_per_replicate_kcal": {str(k): reps[k].get("ddG_BAR_err_kcal")
                                              for k in order},
