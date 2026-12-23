@@ -1445,3 +1445,72 @@ extrapolated. Resubmitted once more; if the third attempt reaches eq1 and
 explodes there, the reproducibility question is answered and A2 gains its second
 independent edge. If it dies in eq0 again, the CUDA defect is the thing blocking
 this measurement and not the protocol.
+
+## 5p Test 4 resolves: the drift did not reproduce, but the overlap pathology did
+
+`A_014__A_046:gaff2:r11` landed (BAR **-1.989 +- 0.363**). r1's complex leg was
+the **worst drift in the whole set** — 5.2 sigma reverse, 3.3 sigma forward,
+opposite signs. The registered prediction was that if the drift belongs to the
+equilibration rather than to one trajectory, r11 drifts at or past **3 sigma on
+the complex leg in the same direction**.
+
+**It does not.** Same edge, same force field, same protocol, same site, new seed:
+
+| leg / direction | r1 | r11 |
+|---|---|---|
+| complex fwd | **-8.5 kJ/mol, 3.3 sigma** (halves 2.8) | -2.40, **0.57 sigma** (halves 1.2) |
+| complex rev | **+18.1 kJ/mol, 5.2 sigma** (halves 5.9) | -1.49, **0.4 sigma** (halves 0.4) |
+| water fwd | +0.83, 0.37 sigma | -2.98, 1.54 sigma |
+| water rev | +1.59, 0.78 sigma | **-5.71, 2.64 sigma** (halves 2.8) |
+
+The reverse drift did not merely shrink, it **changed sign**: +18.1 kJ/mol
+became -1.49. So the registered second branch fires — **the 16% in section 5e is
+inflated by single-run noise.**
+
+### What I did not predict: the drift moved legs
+
+r1's water legs were clean (0.37 and 0.78 sigma) and r11's water reverse leg is
+the drifting one (2.64 sigma, halves 2.8 sigma). The drift did not disappear; it
+turned up somewhere else in the same edge. Across the two runs this edge has
+**2 of 8 leg-directions past 3 sigma, and no two in the same place**. That is a
+per-run lottery, and it is exactly what section 5e meant by the drift following
+"the individual run, not the edge or the force field" — now demonstrated on a
+matched pair rather than inferred across edges.
+
+### What did reproduce, precisely
+
+| quantity | r1 | r11 |
+|---|---|---|
+| complex crossings | 0/80 fwd, 2/80 rev | 0/80 fwd, 1/80 rev |
+| complex hysteresis | 33 kJ/mol | 38 kJ/mol |
+| JARZ top term, complex rev | **98%** | **99%** |
+
+So on one edge, one protocol, two seeds: **the overlap pathology reproduces and
+the drift does not.** That dissociation is the result worth keeping. It fits
+section 5m — overlap tracks dissipation, which is a property of the
+transformation and so reproducible — and it means the two diagnostics are
+measuring different things and must not be treated as one "this leg looks bad"
+signal. CGI and JARZ remain unquotable on this edge's complex reverse leg in
+both runs, which is a property of the edge.
+
+### What this does to A1, honestly
+
+The prediction said A1's scope shrinks, and in one sense it does: section 5e's
+six flagged legs are **not a list of edges to fix with longer equilibration**,
+and re-running them is not the remedy. But the hazard has not gone away, it has
+been relocated, and that is not obviously better:
+
+- If ~16% of complex legs drift past 3 sigma **at random**, then every
+  production run carries that risk and no edge is safe by having once looked
+  clean. A1 cannot be answered by re-measuring the flagged edges.
+- The measurement that would answer it is whether the **hazard rate falls with
+  `equil_ns`**, which needs many runs at each length, not two. That is far more
+  expensive than the test section 5c designed, and section 5i already showed
+  `A_020__A_050` cannot carry it.
+- So A1's scope shrinks in what must be re-run and **grows in what must be
+  measured**. I am not going to report that as progress.
+
+The ddG consequence is the familiar one: **-1.135 +- 0.300** against
+**-1.989 +- 0.363**, which is **1.81 sigma** apart, with a replicate spread of
+0.60 against a mean reported error of 0.33 — a ratio of **1.8**, one more
+instance of section 5i's understatement.
