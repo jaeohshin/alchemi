@@ -63,6 +63,10 @@ DT_PS = 0.002
 # What 09o's end-state pose test can and cannot see, measured on the bridge edge
 # by displacing state B's ligand by a known amount: it fires at 0.20 nm and is
 # silent at 0.15, and a same-state control reads +0.002 +- 0.009 nm.
+# Exit code for "refused before doing any work", which 09g must not count as a
+# failure. Anything that has actually started and then broken exits 1.
+REFUSED_BEFORE_WORK = 3
+
 POSE_FLOOR_NOTE = "detects a shift of ~0.2 nm, silent below ~0.15"
 
 
@@ -773,7 +777,15 @@ def main() -> None:
         if args.allow_no_mps:
             print(f"  WARNING: {msg}", flush=True)
         else:
-            raise SystemExit(f"  {msg}\n  Or pass --allow-no-mps to proceed anyway.")
+            # Exit 3, not 1: this refusal happens before any work is done and
+            # costs no GPU time, and 09g must be able to tell it apart from a
+            # run that tried and broke. Counting it as a failure once cost this
+            # project both retries on two edges in 12 seconds -- the gate could
+            # then never answer its question and the driver spun 47 times
+            # printing the same verdict with nothing running.
+            print(f"  {msg}\n  Or pass --allow-no-mps to proceed anyway.",
+                  flush=True)
+            raise SystemExit(REFUSED_BEFORE_WORK)
     print(f"  switching: {args.par} concurrent jobs x {args.ntomp} threads "
           f"({args.par * args.ntomp}/{ncores} cores), MPS active", flush=True)
 

@@ -408,10 +408,39 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, _term)
 
+    # A cycle that changes nothing is the dangerous case, not a cycle that
+    # fails. On 2026-12-23 the gate could not answer question 3 -- both of the
+    # runs it needed had been removed from the queue by a retry cap -- so every
+    # cycle re-evaluated the same four questions, re-printed the same verdict
+    # and started nothing. It did that 47 times, with the GPU at 0%, and looked
+    # from the outside exactly like a driver that was working. Stop instead,
+    # and say what is stuck, so an idle driver is never mistaken for a busy one.
+    STALL_LIMIT = 8
+    stalled, last = 0, None
     try:
         while True:
             more = cycle(st)
             if not more or opts.once:
+                break
+            fingerprint = tuple(sorted(
+                (n, v) for n, (v, _) in
+                ((name, fn()) for name, fn in GATE.QUESTIONS)))
+            done_n = sum(1 for step in plan_steps() for nd in step["needs"]
+                         if done(*nd))
+            state_now = (fingerprint, done_n)
+            stalled = stalled + 1 if state_now == last else 0
+            last = state_now
+            if stalled >= STALL_LIMIT:
+                pend = [n for n, v in fingerprint if v == "pending"]
+                record(st, "STOP",
+                       f"{STALL_LIMIT} cycles changed nothing",
+                       "no gate verdict moved and no run finished, so the "
+                       "driver is spinning rather than working. Still "
+                       f"unanswered: {', '.join(pend) or 'none'}. Check "
+                       "`09g_campaign.py --status` for runs that have hit the "
+                       "retry cap -- a run given up on is removed from the "
+                       "queue silently, and a gate question that needs it can "
+                       "then never be answered.")
                 break
             time.sleep(5)
     except KeyboardInterrupt as e:

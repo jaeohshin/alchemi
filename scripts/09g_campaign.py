@@ -54,6 +54,9 @@ PLAN = ROOT / "outputs" / "network" / "production_plan.csv"
 STATE = RUN_ROOT / "campaign_state.json"
 PY = Path(sys.executable)
 
+# Must match 09b's own constant: an edge that refused before doing any work.
+REFUSED_BEFORE_WORK = 3
+
 FFS = ("gaff2", "openff230")
 N_REPLICATES = 3
 TIER_ORDER = {"A_standard": 0, "B_extended": 1, "C_heavy": 2}
@@ -435,6 +438,20 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
               + (f", {human(freed)} of raw data cleared" if freed else ""),
               flush=True)
         return True
+
+    # Exit 3 from 09b means it refused before doing any work -- an unmet
+    # precondition such as MPS being down, costing no GPU time. That is the
+    # operator's environment to fix, not evidence that the run is bad, so it
+    # must not eat a retry. It did once: two edges lost both retries in 12
+    # seconds to an MPS daemon that was down, which silently removed them from
+    # the queue and left the gate unable to answer its question at all.
+    if rc == REFUSED_BEFORE_WORK:
+        att["last_error"] = "refused before starting (precondition not met)"
+        save_state(state)
+        print(f"  {job['key']}: not started — a precondition is not met, so "
+              f"this does not count as a failure ({att.get('failures', 0)}/"
+              f"{opts.max_failures} still). See {logfile}", flush=True)
+        return False
 
     att["failures"] = att.get("failures", 0) + 1
     att["last_error"] = (f"exit {rc}" if rc else
