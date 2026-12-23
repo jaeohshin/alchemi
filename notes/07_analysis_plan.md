@@ -554,3 +554,98 @@ What it does decide is that **gate question 2 was answered on too narrow a
 sample**. Q2 reads `ok` — "both end states settled" — on the two charge-bridge
 legs alone. The same test over 38 complex legs disagrees. Q2's verdict should
 be read as scoped to the bridges until the gate audits the whole set.
+
+---
+
+## 5f. The overnight tests — registered 2026-12-23 19:4x, before any of them has a number
+
+Four tests, queued as syntax slots free. Replicate numbers **r11 and up** for all
+of them, so a test run is never mistaken for a campaign replicate. The user is
+away; none of these changes a protocol parameter, all of them measure one.
+
+### Test 1 — the C1 water (user approved building the option tonight)
+
+`A_018__A_035` [gaff2], `--place-site-water C1`, r11 and r12, against the
+existing r1 built without it. That edge because it has the **starkest C1 split**:
+eq0 occupied 120/151 frames (79%), eq1 **0/151**, minimum approach 5.20 A.
+
+09t's dry run already changed what we think the mechanism is. `gmx solvate`
+leaves this site empty in **all three** structures checked — nearest water
+5.91-5.96 A — so the 5/12 occupancy in `notes/09` section 4 came entirely from
+waters **entering during equilibration**, not from placement variance. The target
+geometry is identical to two decimals across three different edges: clearance
+2.86 A, H-bonds 3.06 / 2.62 / 2.61 A to Ser163 OG, Leu149 O, Ala164 O.
+
+**Registered predictions:**
+
+1. **Primary, and the one that decides whether the option is worth anything.**
+   With the water placed, `09s` reports the site occupied in **both** end states
+   for both replicates — no split. If it still empties on one side, placement is
+   not enough and the remedy is enhanced sampling, not a starting structure.
+2. **ddG moves less than the replicate spread.** r1 without water gave -0.586.
+   The best spread estimate we have on any tier-A edge is `A_002__A_020`'s
+   SD 0.207 over 6 replicates, so **|ddG(water) - (-0.586)| < 0.4 kcal/mol** is
+   the prediction. A conserved water equidistant from both ligands *should*
+   cancel; this is the test of whether it does.
+3. **Hysteresis does not rise.** Ben-Shalom et al. 2020 saw 0.51 -> 3.71 kcal/mol
+   when waters were placed inconsistently between end states. Ours are placed in
+   the shared pre-equilibration structure, so this should not happen — and if it
+   does, that is the finding, not a nuisance.
+4. **Stated because it is risky:** the C1 water is ~7 A below the S1 floor and
+   both ligands' R-groups are in S1/S2, so prediction 2 should hold *easily*. If
+   it does not, the assumption that this site is equidistant from every ligand in
+   the series is wrong, and rule 0's surviving ground goes with it.
+
+### Test 2 — 200 ps switching on a tier-A edge
+
+`A_002__A_020` [gaff2], `--switch-ps 200`, r11 and r12. **This edge because the
+null already exists**: 6 replicates at 50 ps, mean -0.607, SD 0.207, SEM 0.093.
+No other edge has that, which makes this the cheapest decisive test available.
+
+Why it is needed even though gate Q1 reads `ok`: Q1 was measured on a **charge
+bridge** (the 284 kJ/mol figures), not on a tier-A edge, and tier A is 57 of 108
+edges. Three things point the same way — Q1, the overlap diagnostic (0/80
+transitions cross dG on every complex leg examined, hysteresis 38-55 kJ/mol), and
+Behera et al. 2025's own 200 ps for charge-conserving transformations — and none
+of the three is a tier-A measurement.
+
+**Registered predictions:** (a) hysteresis on the complex leg falls
+substantially from its 50 ps value; (b) transitions crossing dG rises above
+0/80 — this is the one that matters, because zero overlap is what makes BAR's
+error bar grow fast; (c) ddG stays inside the 50 ps distribution,
+**|delta| < 0.4 kcal/mol** against -0.607. (c) failing would mean 50 ps carries a
+bias, which is a much larger claim than imprecision and would need its own
+replication before anyone acts on it.
+
+### Test 3 — tier B and tier C cost, from scratch
+
+One `B_extended` and one `C_heavy` edge, fresh, r11. **This project has zero
+usable cost data for either tier**: the only finished C_heavy edge reported
+2.655 h, of which the complex leg was 32 s of reused work, and section 5b
+records that as fiction. Until this lands, decisions B2 (January scope) and B3
+(tier switch length) cannot be answered with a number.
+
+Not a prediction but the planning figure it tests: the plan assumes
+1.75 / 3.2 / 6.5 h per force field for A / B / C, i.e. tier C at 3.7x tier A.
+Measured tier A on syntax is 2.63 h, so if the ratio holds, tier C should come in
+near 9.8 h.
+
+### Test 4 — does `A_014__A_046`'s drift reproduce?
+
+`A_014__A_046` [gaff2] r11. Section 5e found 6 of 38 complex legs drifting at or
+past 3 sigma, and `A_014__A_046` r1 is the **worst of all** — 5.25 sigma reverse,
+3.34 sigma forward, opposite signs, JARZ top term 98%. `A_020__A_050` earned its
+place by reproducing on an independent seed at a different site; this one has a
+single run.
+
+**Registered prediction:** if the drift is a property of the equilibration rather
+than of that one trajectory, r11 drifts at or past 3 sigma on the complex leg in
+the same direction as r1. If it comes back clean, the 16% figure in section 5e is
+inflated by single-run noise and A1's scope shrinks.
+
+### What is deliberately NOT being run tonight
+
+No parameter is being changed. `equil_ns` stays 6 everywhere except the two
+`a050long` runs already in flight; `switch_ps` stays 50 on tier A outside test 2;
+`--minimise-end-states` and `--place-site-water` stay off outside their own test
+arms. Nothing is being frozen, and the 430 held ada tasks stay held.
