@@ -1720,3 +1720,40 @@ the singles did not, the tier-B blockage is a concurrency bug in how 09h and 09b
 share one GPU between the two end-state equilibrations, and the cheapest correct
 fix is to serialise eq0 and eq1 — which costs wall time on every edge and is
 therefore the user's call, not mine.
+
+## 5u. syn05 rebooted under a 9h40m run, and I cannot fully exclude my own part in it
+
+At **06:47:26** SLURM marked **syn05 DOWN** with `Reason=Node unexpectedly
+rebooted`; its `BootTime` is 06:45:34. The casualty is **`502821_2`**, the C1
+water test's **r12**, which had been running **9h36m** on that node. It was
+requeued rather than killed — `Restarts=1`, `RunTime` back to 00:00:00 — and is
+now queued to start again at about **10:53 on syn07**. Its sibling r11 finished
+at 05:46:18, an hour before the reboot, so r11's **+1.632 ± 0.759** is safe and
+already collected.
+
+Fifteen minutes earlier, at **06:32:19**, **syn03** went to DRAIN with
+`Reason=Kill task failed`. Every other GPU node booted in October or November,
+so these two are the morning's only disturbances and they happened together.
+
+The part I have to state rather than leave implicit: **syn05 is where I ran
+three of the CUDA diagnostics**, C at 05:46, D at 06:05 and E shortly after,
+each starting an MPS control daemon and killing it again, on a node that was
+also carrying r12's own MPS daemon. The node rebooted within roughly half an
+hour of the last of them. I cannot prove that sequence is causal and I cannot
+prove it is not. What argues against it is syn03: it degraded fifteen minutes
+earlier, I had run nothing on it today, and two nodes failing in one quarter of
+an hour looks like something cluster-wide rather than like my jobs. What argues
+for caution is that repeatedly starting and stopping MPS daemons is exactly the
+kind of driver-level churn that can take a node down, and I did it three times
+in an hour on the node that went down.
+
+Either way the cost is real and it is the user's: **the C1 water test's second
+replicate lost 9h36m and will not land until roughly 20:00**, so B1 cannot be
+decided today on the schedule I had assumed. Two practical consequences. The
+diagnostics from here should not share a node with a live production run —
+`cudabugG` is queued for syn07 beside the two `sw200b` tasks, which is the same
+mistake, and if it has not started by the next tick it should be resubmitted
+with `--exclude` for whichever nodes carry our running work. And when r12
+restarts, its partial tree is still on gpfs (1150 files; the complex leg's
+`analyse.stdout` is from 04:06, so that leg had finished), which is the first
+thing to check: whether 09b resumes from the finished complex leg or redoes it.
