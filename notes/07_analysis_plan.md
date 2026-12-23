@@ -1282,3 +1282,20 @@ Four changes:
 - **Section 5m's 28-leg overlap measurement stands**, and so does B4: hysteresis
   varies 4x within `A_standard` and crossings 0-11, measured from the work
   values of each leg. None of it went through the switch_ps field.
+
+### A correction has to be made where the file was written
+
+Relabelling r11 and r12 on the desktop alone made 09q report both as
+*"computed at both sites -- NOT merged"*, with identical BAR values on either
+side and `switch_ps` as the only differing field. They were computed once. The
+conflict was manufactured by correcting the analysis machine's copy while the
+cluster's own copy -- the one staging re-fetches from -- still said 200.
+
+So the same correction was applied at `syntax:/gpfs/.../outputs/pmx_runs`, with
+the identical `switch_ps_corrected` text, under the same assertions (`legs` must
+read 50, top level must read 200) so it could not run twice or on the wrong
+file. 09q is back to the one deliberate site comparison, `A_002__A_020:gaff2:r1`.
+
+The general rule this project has to follow: **the computing site holds the
+authoritative copy**, and a desktop-only edit to a result file does not fix the
+record, it forks it. 09q is built to notice that and did.
