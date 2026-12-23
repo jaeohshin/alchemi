@@ -1678,3 +1678,43 @@ boundaries, so an hour of silence in either is normal mid-run. The cheapest
 sound check is the working directory of the running mdrun itself:
 
     ls -l /proc/$(pgrep -f 'gmx mdrun' | head -1)/cwd
+
+## Two submissions that failed in three seconds and looked like queued work (2026-12-24)
+
+`09h_ada_edge.sbatch` takes the job list as a **positional argument**, not an
+environment variable:
+
+    EDGE_FILE="${1:?usage: sbatch --array=... 09h_ada_edge.sbatch <job_list_file> [ff] [replicate]}"
+
+Two jobs were submitted tonight with `--export=ALL,ALCHEMI_JOBS=...` and no
+positional argument. Both arrays died in **3 seconds** with `State FAILED,
+ExitCode 1:0`, printing only the usage line into `logs/rbfe_<id>_<task>.out`.
+Nothing in `squeue` distinguished them from work waiting its turn until they
+simply stopped being listed, and the slot warden had counted them as committed
+in the meantime.
+
+A third attempt failed differently and is the same lesson: the export value
+holds spaces, and written unquoted in a shell script
+
+    --export=ALL,ALCHEMI_EXTRA_ARGS=--complex-switch-ps 200 --water-switch-ps 200
+
+the shell split it, so sbatch read `200` as the job list and answered
+`Unable to open file 200`. It needs `--export="ALL,ALCHEMI_EXTRA_ARGS=..."`.
+
+The working form, as `sacct -j <id> --format=SubmitLine%250` shows for 502821:
+
+    sbatch --parsable --array=1-2 --job-name=c1water \
+      --export="ALL,ALCHEMI_CAMPAIGN_ARGS=--place-site-water C1" \
+      --partition=a40 --gres=gpu:1 --cpus-per-task=10 --hold \
+      scripts/09h_ada_edge.sbatch jobs_c1water.txt gaff2
+
+Note `--gres=gpu:1`, not `gpu:A40:1`; the partition already selects the model.
+The in-file `#SBATCH` directives are ada's (`--partition=normal`,
+`--gres=gpu:RTX4090:1`) and must be overridden on the command line for syntax,
+which is why a bare submission there fails with `invalid partition specified`.
+
+**Check a submission within a minute of releasing it.** `sacct -j <id>
+--format=JobID,State,ExitCode,Elapsed` separates "waiting" from "dead on
+arrival" in one call; an `Elapsed` under a minute with `State FAILED` is a
+usage error, not a simulation that crashed. Copying a known-good `SubmitLine`
+out of `sacct` is cheaper than reconstructing the interface from the script.
