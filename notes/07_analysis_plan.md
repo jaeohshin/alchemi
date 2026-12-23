@@ -327,6 +327,46 @@ what the other three A_050 edges need. Choosing a production value needs more
 than one edge, which is a standing rule in this project and is the user's call,
 not this file's.
 
+**An independent check, run before the GPU test, that did NOT support the
+hypothesis.** `eq1.edr` survives tidying, so state B's equilibration can be
+examined directly, in the one coordinate where a ligand's relaxation should
+show: `dVremain/dl`, which is dominated by the perturbed region where total
+potential energy is dominated by 50,000 atoms of solvent. Slope over the second
+half only (the first half is the approach to equilibrium by construction):
+
+| edge | state A (`eq0`) | **state B (`eq1`)** | 09m work-drift verdict |
+|---|---|---|---|
+| `A_002__A_020` | +7.33 | −2.81 | clean |
+| `A_018__A_035` | +0.58 | **+11.45** | clean |
+| `A_002__A_050` | −6.85 | −4.25 | flagged |
+| `A_020__A_050` | +3.31 | +5.71 | flagged |
+
+kJ/mol per ns. **The A_050 edges are not singled out.** The largest state-B
+drift of all eight is on `A_018__A_035`, which 09m calls clean, and the more
+weakly flagged A_050 edge has one of the smallest. `dV/dl` has thousands of
+points against the work test's 80 transitions, so it is the more sensitive
+probe, and its silence here is informative rather than merely absent.
+
+This is **non-corroboration, not refutation**, and the difference matters. The
+two tests measure different things: during equilibration lambda is fixed at an
+end state, so `dV/dl` is the instantaneous alchemical gradient, not the quantity
+the switches integrate. A non-stationary ensemble could in principle show in one
+and not the other. But the hypothesis predicted a visible A_050 signature in any
+reasonable probe of state B's convergence, and this probe does not show one, so
+the hypothesis is weaker than the work-drift table alone made it look. Recorded
+here **before** r4/r5/r6 land, so that the registered prediction is judged
+against everything that was known beforehand and not only against the evidence
+that pointed the convenient way.
+
+**A separate thing this turned up, not part of the hypothesis.**
+`A_018__A_035` -- the charge bridge -- has the largest state-B `dV/dl` drift in
+the set, +11.45 kJ/mol/ns, which over the second half is a change of order 4% of
+its mean. Its work values are clean, so nothing is obviously wrong with the
+edge, and gate question 2 (bridge *water* equilibration) resolved ok -- this is
+the *complex* leg, a different question that nobody has asked. It is not acted
+on here and it is not folded into the A_050 case; it is written down so it is
+not lost.
+
 **What would refute the ligand-specific reading.** Any edge whose state B is not
 A_050 showing the same complex-rev drift. The six triangle-2 and triangle-3
 edges now running contain no A_050, so they are a genuine out-of-sample check on
