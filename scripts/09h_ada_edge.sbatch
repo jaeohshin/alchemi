@@ -28,9 +28,12 @@
 #
 # Unquoted on purpose where it is used, so a multi-word value splits into
 # separate arguments. It is a deliberate knob for a controlled comparison, not
-# a route around the protocol: whatever it sets is recorded in the run's own
-# edge_summary.json, and 09g still refuses a run whose stored protocol does not
-# match what was asked for.
+# a route around the protocol: whatever it sets lands in the run's own
+# edge_summary.json (equil_ns_complex, equil_ns_water, switch_ps, n_switches),
+# so a run always says what it actually did. Note what does NOT guard this --
+# 09b's assert_protocol checks the mdp's physics keys, the cutoffs, thermostat
+# and constraints, and says nothing about how long a run is. Sampling length is
+# recorded, not asserted.
 #
 # a40 by preference over a10: measured at 167.5 vs 143.4 ns/day per run with
 # two concurrent mdruns per GPU, against the desktop 4090's 254.7. The QOS caps

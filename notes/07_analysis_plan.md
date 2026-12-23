@@ -266,6 +266,73 @@ Three caveats, because this result will be quoted:
    which is what will actually dominate τ against experiment. It bounds what
    better sampling can buy, not what the answer will be worth.
 
+## 5c. The A_050 equilibration hypothesis — registered 2026-12-23, before the test ran
+
+Running 09m over all four finished edges turned up a pattern sharper than the
+open question it was meant to answer. The gate's question 1 is phrased about
+**switch length**. The data say **equilibration**, and not everywhere — in one
+place:
+
+| edge | state B | complex **rev** drift (kJ/mol) | σ | flagged |
+|---|---|---|---|---|
+| `A_002__A_020` | A_020 | +0.83 | 0.28 | clean |
+| `A_018__A_035` | A_035 | +1.87 | 0.22 | clean |
+| `A_002__A_050` | **A_050** | −5.11 | 2.07 | yes |
+| `A_020__A_050` | **A_050** | −10.79 | 4.16 | yes |
+
+Never the water leg. Never the forward direction. Only the complex leg, only
+the reverse direction — which samples the **state-B** equilibrium — and only on
+the two edges whose state B is **A_050**. On `A_020__A_050` three independent
+diagnostics agree: the drift (4.16σ), the halves test (4.3σ), and the discard
+scan (dG moves 4.79 kJ/mol, 2.1σ, when leading transitions are dropped).
+
+**Hypothesis.** A_050's *bound* end state has not converged in 5 ns of
+equilibration. This is a property of that ligand, not of the protocol. A_050
+touches **4 of 108 edges**, so if it is right the remedy is four edges, not a
+network-wide increase in equil_ns.
+
+**The test, and why it needs three runs rather than one.** `A_020__A_050`,
+gaff2, at replicates the campaign can never queue (`configs/work_split.json`
+reserves 4–9 for exactly this):
+
+| run | complex equil_ns | role |
+|---|---|---|
+| r4 | 5 (unchanged) | **control** — a different seed at the SAME setting |
+| r5 | 15 | treatment |
+| r6 | 15 | treatment, second seed |
+
+The control is the part that makes this an experiment. A single longer run
+coming back clean would prove nothing, because nobody has yet measured how much
+this drift statistic varies between replicates at a fixed setting. r4 measures
+that; r5 and r6 are judged against it, not against zero.
+
+**Registered predictions, in order of how much they would decide:**
+
+1. **Primary.** If equilibration is the cause, r5 and r6 show |drift| below the
+   flag floor (5.2 kJ/mol) and below 2σ, while r4 still flags. If the switch is
+   too fast instead, r5 and r6 keep drifting at roughly the r1 magnitude —
+   longer equilibration does not reduce the dissipation of a too-fast switch.
+2. **Secondary.** The halves test on r5/r6 falls below 2σ (r1: 4.3σ).
+3. **Secondary.** The discard scan moves dG less than r1's 4.79 kJ/mol.
+4. **Weak, and stated because it is risky.** ΔΔG moves *toward* the value that
+   closes the triangle. r1 measured +2.691 ± 0.552 against a closure
+   requirement of +1.917 ± 0.372. This is weak because closure depends on two
+   other edges as well, and because changing equil_ns changes the trajectory,
+   so ΔΔG moves somewhat from replicate noise alone — the concurrent
+   `A_002__A_020` replicate series is what sets the scale for "somewhat".
+
+**What this test cannot settle.** 15 ns is a probe, not a proposed parameter.
+Finding that 15 fixes it does not say 15 is right, or that 10 would not do, or
+what the other three A_050 edges need. Choosing a production value needs more
+than one edge, which is a standing rule in this project and is the user's call,
+not this file's.
+
+**What would refute the ligand-specific reading.** Any edge whose state B is not
+A_050 showing the same complex-rev drift. The six triangle-2 and triangle-3
+edges now running contain no A_050, so they are a genuine out-of-sample check on
+the "clean elsewhere" half of the claim — if one of them drifts in the complex
+reverse leg, the hypothesis as stated is wrong.
+
 ## 6. What still has no plan at all
 
 - **Exclusion rule.** Which edges are dropped, decided *before* seeing which
