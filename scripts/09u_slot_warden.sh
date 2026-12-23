@@ -36,7 +36,26 @@ mine_running=$(squeue -h -u "$USER" -t R -o '%j' | grep -cv "$THEIRS")
 theirs_running=$(squeue -h -u "$USER" -t R -o '%j' | grep -c "$THEIRS")
 free=$(( BUDGET - mine_running ))
 
-echo "project running: ${mine_running}/${BUDGET}    user's own: ${theirs_running}    free to release: ${free}"
+# A slot under the budget is not the same as a GPU being free. On 2026-12-23 the
+# user's own array sat PENDING with QOSGrpGRES -- a GROUP-level GPU limit, so the
+# 2 GPUs this project reserves for them were not actually available to anyone,
+# and a task released into a "free" budget slot went to PENDING(Resources)
+# instead. From there it competes with their array by priority for the next GPU
+# that frees anywhere in the group, which is the same leak as releasing a whole
+# array, arriving by a different route.
+#
+# So: if any of the user's own work is waiting for a GPU, release nothing. The
+# next GPU to free is theirs. This can leave the budget unused when the group is
+# full, and that is the reservation working rather than failing.
+theirs_waiting=$(squeue -h -u "$USER" -t PD -o '%j|%r' | grep "$THEIRS" \
+                 | grep -cE 'Resources|Priority|QOSGrpGRES|QOSMaxGRESPerUser')
+
+echo "project running: ${mine_running}/${BUDGET}    user's own: ${theirs_running} running, ${theirs_waiting} waiting for a GPU    free to release: ${free}"
+
+if [ "$theirs_waiting" -gt 0 ]; then
+    echo "the user's own work is queued for a GPU; releasing nothing so the next one is theirs"
+    exit 0
+fi
 
 if [ "$free" -le 0 ]; then
     echo "no free slot; nothing released"
