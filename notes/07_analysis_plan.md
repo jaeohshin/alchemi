@@ -1106,3 +1106,81 @@ Gate Q4 reads **r1 of each edge**, not 09j's aggregate: gaff2 closure
 triangle on aggregates would read **+0.389 +- 0.673 (0.58 sigma)** -- a better
 number from more data. Changing what Q4 consumes changes a gate verdict, so it
 is left alone and recorded here as decision **A4** for the user.
+
+## 5m Overlap follows dissipation, not tier — so test 2's prediction (b) was unevaluable
+
+`A_002__A_020:gaff2:r11` landed at 23:55, the first of the two 200 ps runs
+(BAR **-0.459 +- 0.172**, 2.17 h, `switch_ps 200` recorded in its summary and
+set aside by 09j as off-plan, exactly as it should be). r12 is still running, so
+the arm is **not** judged here. What r11 does settle is a premise.
+
+### The premise
+
+Test 2's registered prediction (b) reads *"transitions crossing dG rises above
+0/80 — this is the one that matters"*, resting on a diagnostic quoted in
+`notes/06` as **"0/80 forward and reverse transitions cross dG on every complex
+leg examined, hysteresis 38-55 kJ/mol"**. Measured tonight on **every complex
+leg with work on disk**, 28 of them:
+
+| hysteresis band | legs | crossings |
+|---|---|---|
+| < 22 kJ/mol | 11 | **4-11** of 80 |
+| 22-30 | 4 | 0-1 |
+| > 30 | 13 | 0-3 |
+
+14 of 28 have zero crossings and 14 do not, and which is which is set by
+**dissipation, not by tier**. All 28 but one are `A_standard`, and within that
+single tier hysteresis runs **13.2 to 55.0 kJ/mol** and crossings **0 to 11**.
+So "0/80 on every complex leg examined" described the high-dissipation legs that
+happened to be on disk when it was written; it is not a property of tier A, and
+the qualifier *"hysteresis 38-55 kJ/mol"* sitting in the same sentence was
+already saying so.
+
+`A_002__A_020` is the **lowest**-dissipation edge in the set (13.2-22.4). Its
+50 ps runs already cross 5 to 11 times. **Prediction (b) asks whether crossings
+rise above zero on an edge where they were never zero** — it cannot be scored,
+and the fault is in the registration, not the data. Picking this edge for its
+existing n=6 null was right; carrying over a diagnostic measured elsewhere as a
+prediction about it was not.
+
+### What r11 shows instead, against its own 50 ps null
+
+The scorable form of (a) and (b) is whether 200 ps moves these quantities out
+of the 50 ps distribution **on this edge**. Baseline is the five planned 50 ps
+replicates (r1, r4, r5, r6, r7); r8/r9 are the state-B arm and excluded.
+
+| quantity | 50 ps baseline (n=5) | r11 at 200 ps | |
+|---|---|---|---|
+| hysteresis, complex | 17.14 +- 2.79 kJ/mol | **17.62** | +0.17 SD |
+| crossings, complex | 7.4 +- 2.61 of 80 | **7** | -0.15 SD |
+| ddG | -0.607 (SD 0.207, n=6) | **-0.459** | abs 0.148 |
+
+- **(a) does not hold on r11.** Hysteresis did not fall; it sits 0.17 SD above
+  the 50 ps mean. Quadrupling the switch length dissipated no less work.
+- **(b) is unevaluable as written**, and in the scorable form it does not hold
+  either: crossings did not rise.
+- **(c) holds.** |delta| = 0.148 against a registered bound of 0.4.
+
+Read together, on this run: **four times the switching cost bought nothing
+measurable on a tier-A edge.** If r12 agrees, that is an argument for keeping
+50 ps -- the opposite of where the three converging lines in `notes/06` pointed,
+and it would be the only tier-A measurement among them.
+
+One run of two. r12 decides whether this is the arm or the seed.
+
+### And it supports A1 rather than B3
+
+r11's complex leg still drifts at 200 ps: rev **+7.8 kJ/mol (2.98 sigma)**, first
+and second halves apart by **4.7 kJ/mol (3.1 sigma)**, fwd -5.2 (2.06 sigma).
+09m's own reading applies unchanged -- *"the end state was still relaxing;
+lengthen equil_ns, not the switches"*. The drift that sections 5e and 5i are
+about is not a switching artefact: it survives a 4x longer switch untouched.
+
+### Consequence for decision B3
+
+B3 is framed as *"keep 50 ps on tier A?"*, and the tier is the wrong unit. The
+quantity that decides whether a switch is too fast is the edge's dissipation,
+and that varies **4x within tier A** (13.2 to 55.0 kJ/mol). A per-tier switch
+length cannot track a per-edge quantity. Whether to make switch length a
+function of measured hysteresis instead of tier is a protocol change and so the
+user's call; recorded as **B4**.

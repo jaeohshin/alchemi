@@ -1634,7 +1634,12 @@ costs nothing to adopt or to decline.
 independent things now point the same way on it: our own gate question 1 (200 ps
 is as accurate at matched cost and slightly more precise), our own overlap
 diagnostic (**0/80 forward and reverse transitions cross dG on every complex leg
-examined, hysteresis 38–55 kJ/mol**), and this group's own published choice of
+examined, hysteresis 38–55 kJ/mol** — but see `notes/07` §5m: measured on all
+28 complex legs now on disk, 14 cross zero times and 14 cross 1–11 times, and
+which is which is set by dissipation, **not** by tier. Within `A_standard`
+alone hysteresis runs 13.2–55.0 kJ/mol. This line describes the legs that were
+on disk when it was written, as its own hysteresis qualifier says, and must not
+be read as a statement about tier A), and this group's own published choice of
 200 ps for charge-conserving and 500 ps for charge-changing. Our tier A — the
 majority of the network at 57 of 108 edges — runs at 50 ps, a quarter of their
 baseline, and our 4 charge bridges at 200 ps against their 500. Changing it is a
