@@ -97,6 +97,50 @@ def is_done(edge: str, ff: str, rep: int) -> bool:
     return (run_dir(edge, ff, rep) / "edge_summary.json").exists()
 
 
+# ------------------------------------------------------------ work split ---
+# Which pool of machines this worker belongs to, and whether the replicates it
+# is about to take belong to that pool. The pool is DERIVED, from the
+# filesystem the runs live on, because that is precisely what decides whether
+# this worker's locks are visible to another -- a hostname list would have to
+# be maintained by hand and would be wrong the first time a node was renamed.
+
+SPLIT = ROOT / "configs" / "work_split.json"
+
+
+def pool_id() -> str:
+    """gpfs or desktop. Same answer as 00f_env.sh's ALCHEMI_POOL, derived the
+    same way, so a shell worker and a python worker cannot disagree."""
+    return "gpfs" if str(RUN_ROOT).startswith("/gpfs/") else "desktop"
+
+
+def split_warning(pool: str, reps: tuple[int, ...]) -> str | None:
+    """A sentence to print, or None if this pool owns everything it is taking.
+
+    Deliberately not a refusal. The protocol gate runs replicates 2 and 3 on
+    the desktop to measure replicate spread, which crosses the line on purpose,
+    and refusing would have killed that measurement rather than protected it.
+    What makes a duplicate harmless is 09q, which will not merge a run both
+    pools computed; this only makes it loud at the moment it is started.
+    """
+    try:
+        cfg = json.loads(SPLIT.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    owned = set(cfg.get("replicates", {}).get(pool, []))
+    exempt = set(cfg.get("exempt", {}).get("replicates", []))
+    elsewhere = {r: who for who, rs in cfg.get("replicates", {}).items()
+                 for r in rs if who != pool}
+    stray = [r for r in reps if r not in owned and r not in exempt]
+    if not stray:
+        return None
+    who = ", ".join(sorted({elsewhere.get(r, "nobody") for r in stray}))
+    return (f"replicate(s) {', '.join(str(r) for r in stray)} are assigned to "
+            f"{who}, not to this pool ({pool}). If that is deliberate -- the "
+            f"gate does it on purpose -- carry on; 09q will not merge a run "
+            f"two pools computed. If it is not, stop before the GPU time is "
+            f"spent. configs/work_split.json is the assignment.")
+
+
 # ---------------------------------------------------------------- locking ---
 # A lock is a directory, because mkdir is atomic on every filesystem this
 # project touches, including the gpfs mount shared between ada's nodes. The
@@ -506,6 +550,13 @@ def main() -> None:
     q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
               only, shard)
 
+    # Said once, before any of --status, --list or --run report anything, so
+    # that the command used to ask "what would I take" shows it too.
+    pool = pool_id()
+    warn = split_warning(pool, reps)
+    if warn:
+        print(f"!! {warn}\n", flush=True)
+
     if opts.status or (not opts.run and not opts.list):
         scope = [r for r in rows if not only or r["edge_id"] in only]
         ffs = (opts.ff,) if opts.ff else FFS
@@ -540,7 +591,7 @@ def main() -> None:
             print(f"    {j['key']:<48} {j['tier']}{note}")
         return
 
-    print(f"campaign on {opts.site}"
+    print(f"campaign on {opts.site} [pool {pool}]"
           + (f" shard {shard[0]}/{shard[1]}" if shard else "")
           + f": {len(q)} run(s) queued", flush=True)
     taken = 0

@@ -1,0 +1,33 @@
+{
+  "_comment": [
+    "Which pool of machines runs which replicates. A pool is a set of workers",
+    "that can see each other's locks -- ada and syntax are ONE pool because they",
+    "share /gpfs (measured: 200 lock races between them, exactly one winner",
+    "every time). The desktop is its own pool because it shares no filesystem",
+    "with them, and nothing but this file keeps it off their work.",
+    "",
+    "09g warns when it is about to work on a replicate this file gives to the",
+    "other pool. It warns rather than refuses because the protocol gate",
+    "deliberately crosses the line -- it runs replicates 2 and 3 on the desktop",
+    "to measure replicate spread -- and a refusal would have stopped that",
+    "measurement mid-flight. The thing that actually makes duplication",
+    "harmless is 09q, which never merges a run both pools computed.",
+    "",
+    "THE ASSIGNMENT BELOW IS STILL THE OLD ONE AND IS PROBABLY NOW BACKWARDS.",
+    "It was written when the desktop was the reliable site and ada's",
+    "availability could not be predicted, so replicate 1 -- the set that closes",
+    "all 54 cycles and is on its own submittable -- was given to the desktop as",
+    "insurance. Capacity has since moved: syntax offers 8 GPUs at 0.56-0.66x a",
+    "4090 each against the desktop's one, so the desktop is now the slow site",
+    "and the insurance argument points the other way. Changing it is a campaign",
+    "scope decision, not a sync fix, so it is left alone and recorded here."
+  ],
+  "replicates": {
+    "desktop": [1],
+    "gpfs": [2, 3]
+  },
+  "exempt": {
+    "_comment": "Replicates no pool owns, free for one-off cross-site checks. The site comparison of 2026-12-23 used 4-7 for exactly this reason: the campaign never queues them, so it cannot collide with one.",
+    "replicates": [4, 5, 6, 7, 8, 9]
+  }
+}
