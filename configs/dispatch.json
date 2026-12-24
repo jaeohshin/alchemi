@@ -29,26 +29,42 @@
     "daily_push_hour: local hour after which, once a day, the status files",
     "are committed and pushed to GitHub and to /gpfs."
   ],
-  "replicates": [1],
+  "replicates": [
+    1
+  ],
   "gpfs_root": "/gpfs/jaeohshin/work/alchemi",
   "sites": {
     "desktop": {
-      "enabled": true,
-      "worker_args": ["--ff-major", "--reverse"],
-      "run_args": ["--ntomp", "2", "--reserve-cores", "4"]
+      "enabled": false,
+      "worker_args": [
+        "--ff-major",
+        "--reverse"
+      ],
+      "run_args": [
+        "--ntomp",
+        "2",
+        "--reserve-cores",
+        "4"
+      ]
     },
     "ada": {
       "enabled": true,
       "max_jobs": 2,
       "count": "this project",
-      "sbatch": ["--time=36:00:00"],
+      "sbatch": [
+        "--time=36:00:00"
+      ],
       "take_hours": 24
     },
     "syntax": {
       "enabled": true,
       "max_jobs": 8,
       "count": "all my jobs",
-      "sbatch": ["--partition=a40", "--gres=gpu:1", "--time=24:00:00"],
+      "sbatch": [
+        "--partition=a40",
+        "--gres=gpu:1",
+        "--time=24:00:00"
+      ],
       "take_hours": 12
     }
   },
