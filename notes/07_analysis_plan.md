@@ -1896,3 +1896,64 @@ by 2.9σ, and 09m's reading of that is unambiguous: *the end state was still
 relaxing; lengthen `equil_ns`, not the switches*. Its complex reverse leg also
 puts **97%** of the exponential average on one transition of 120, so CGI and
 JARZ must not be quoted for it. The number that survives is BAR, and BAR alone.
+
+## 5y. VERDICT — 200 ps switches cost 2.4x the wall time and buy nothing measurable
+
+`A_002__A_020:gaff2:r13` landed at **BAR −0.657** in **6h23m**, completing the
+arm. Judged on both runs, as registered, against section 5m's scorable form:
+
+| quantity | baseline, 50 ps | r14 | r13 | arm mean | verdict |
+|---|---|---|---|---|---|
+| ddG | −0.639 (n=7) | −0.605 | −0.657 | **−0.631** (spread 0.052) | **same answer**, 0.008 apart |
+| complex hysteresis | 17.14 ± 2.79 | 11.24 | **18.23** | 14.74 (spread 6.99) | **0.69σ — no reduction** |
+| complex crossings | 7.4 ± 2.61 | 11 | **5** | 8 (spread 6) | **no improvement** |
+| wall time | 2.351 ± 0.176 h | 4.983 h | 6.392 h | 5.688 h | **2.42x** |
+
+**The arm's own two runs disagree on the two quantities the test was about.**
+r14's hysteresis of 11.24 sat 2.1σ below the 50 ps baseline; r13's 18.23 is
+indistinguishable from it (0.39σ). Their spread of 6.99 kJ/mol is **larger than
+the baseline's own SD of 2.79**. Crossings behave the same way: 11 then 5,
+straddling the baseline's 7.4 ± 2.61 from both sides.
+
+So the honest reading is that quadrupling the switch length **reproduces the
+baseline's ddG to 0.008 kcal/mol — and demonstrably nothing else.** The 2.42x
+wall-time cost is the only effect that replicated.
+
+This is precisely why no arm is judged on one of its two runs. Section 5w
+recorded r14 as "all four moving the predicted way" and withheld the verdict;
+had it been published then, this arm would have been written up as a clean
+success on every axis, and half of that would have been an artefact of n=1. The
+two runs agree beautifully on the one quantity with a small error bar (ddG) and
+not at all on the two with large ones.
+
+Note also where r13's own diagnostics point: its water reverse leg drifts
+**−3.2 kJ/mol across the run (3.13σ, halves 3.0σ)** and 09m's verdict is the
+same sentence it gave for r12 — *the end state was still relaxing; lengthen
+`equil_ns`, not the switches*. Two runs tonight, on different edges and
+different arms, have said the budget belongs in equilibration rather than in
+switching. That is evidence for **A1**, not for B3/B4.
+
+**Consequence for B3/B4:** on this edge, at this dissipation, 200 ps is not
+worth 2.42x. The decision stays the user's, but it now has a measurement under
+it rather than a tier table.
+
+## 5z. Tier C cost: the A40 penalty grows with system size, so one multiplier will not do
+
+`A_001__A_007:gaff2:r11` finished in **9h52m58s = 9.883 h** at **BAR −5.449**,
+the first non-bridge C_heavy and the first C_heavy on an A40.
+
+| | plan | measured | ratio |
+|---|---|---|---|
+| A_standard, syntax A40 (n=5) | 1.75 h | 2.351 ± 0.176 h | **1.34x** |
+| C_heavy, syntax A40 (n=1) | 6.5 h | **9.883 h** | **1.52x** |
+| C_heavy bridge, desktop 4090 (n=1) | 6.5 h | 6.726 h | 1.03x |
+
+The ×1.3 reading predicted **8.45 h** and the run came in **17% above** it. On
+one host, holding the GPU fixed, the penalty is **1.34x for A_standard and
+1.52x for C_heavy** — it grows with system size, so section 5o's "A40 work needs
+×1.3 per plan hour" is an A_standard figure that must not be carried to the
+heavy tiers. For January's scoping, C_heavy on an A40 should be budgeted at
+**1.5x plan**, with the caveat that this is one run.
+
+One flag on the run itself: its water leg fails the KS Gaussianity test in one
+of two directions, so BAR is the estimator to quote, as usual.
