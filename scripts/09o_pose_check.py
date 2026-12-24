@@ -31,7 +31,7 @@ If both end states occupy the same basin, those two distributions coincide. A
 fixed threshold would have been wrong here: the first draft of this script
 flagged at 0.10 nm, and the healthy bridge edge measures 0.154 nm between states
 against 0.144 nm within state B — the invented threshold failed data that passes
-its own null comfortably. (notes/06, Principle 7.)
+its own null comfortably. (notes/03_protocol_and_principles.md, Principle 7.)
 
 Dummy atoms are excluded, and that matters: in a pmx hybrid topology the atoms
 that exist only in state B are present in state A as non-interacting ghosts, so

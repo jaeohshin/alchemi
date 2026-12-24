@@ -573,7 +573,7 @@ def main() -> None:
     ap.add_argument("--place-site-water", default=None, metavar="SITE",
                     help="pass --place-site-water to 09a, putting one water in "
                          "the named conserved site (C1). OFF by default; see "
-                         "09t and notes/09. Changes the structure every "
+                         "09t and notes/01_system_and_setup.md. Changes the structure every "
                          "equilibration starts from, so runs made with it are "
                          "a separate measurement, not more replicates.")
     ap.add_argument("--minimise-end-states", action="store_true",

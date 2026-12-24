@@ -4,7 +4,7 @@
 
 09r asks a generic question: is anything near the ligand buried, and is any
 enclosed space empty. This asks a specific one. A survey of every DENV protease
-entry in the PDB (2026-12-23, notes/09) found that the substrate groove resolves
+entry in the PDB (2026-12-23, notes/01_system_and_setup.md) found that the substrate groove resolves
 waters reliably and that four positions recur across independent entries. Only
 one of them is actually buried; the rest are 13-39% solvent-exposed and are
 displaced by a substrate-like ligand. Those are named sites with named H-bond

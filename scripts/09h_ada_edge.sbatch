@@ -192,7 +192,7 @@ cleanup() {
     # and it is the only place a client crash is recorded from the other side.
     # Three tier-B runs died with CUDA 700/717 and all three had their server
     # log deleted on this line, which is why fourteen isolated reruns could
-    # clear every suspect and still leave the fault unexplained (notes/07
+    # clear every suspect and still leave the fault unexplained (notes/04_evidence_and_verdicts.md
     # sections 5q-5v). Decided as B5 on 2026-12-24. Copying costs a few kB and
     # changes no simulation parameter; the rm stays so /tmp does not fill.
     if [ -d "$CUDA_MPS_LOG_DIRECTORY" ]; then

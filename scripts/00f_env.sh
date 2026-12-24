@@ -8,7 +8,7 @@
 # pieces. Idempotent, and safe inside a SLURM job script.
 #
 # Why a script rather than instructions: Principle 3 in
-# notes/06_protocol_and_principles.md requires both sites to run identical
+# notes/03_protocol_and_principles.md requires both sites to run identical
 # software, and the commonest way to break that is to pick up a different
 # toolchain by accident. On ada in particular, the user's shell init puts
 # /usr/local/cuda (CUDA 13.2) ahead of everything, so a bare `module load

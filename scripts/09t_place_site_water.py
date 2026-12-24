@@ -2,7 +2,7 @@
 """
 09t — Put one water into a named conserved site, by moving a bulk water there.
 
-WHY THIS EXISTS. `notes/09` measured that the C1 site -- 0% SASA, ~7 A below the
+WHY THIS EXISTS. `notes/01_system_and_setup.md` measured that the C1 site -- 0% SASA, ~7 A below the
 S1 floor -- is occupied in one end state and empty in the other in 3 of 6 edges,
 even though both end states grompp from the same `em.gro`. The cause is not the
 alchemical change: it is that `gmx solvate` places a binding-site crystal water

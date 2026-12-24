@@ -1689,7 +1689,7 @@ The legs with the worst work drift show the *smallest* shifts:
 | `A_020__A_050` | gaff2 | r1 | complex | 4.16σ | 0.40σ |
 | `A_002__A_020` | openff230 | r1 | complex | 3.53σ | 1.15σ |
 
-So **a longer discard is not the remedy for the drift of §5e in `notes/07`.**
+So **a longer discard is not the remedy for the drift of §5e in `notes/04_evidence_and_verdicts.md`.**
 Cutting the front off a window that drifts monotonically across its whole length
 only slides the window along the same trend. The remedy, if the drift needs one,
 is a longer equilibration that moves the window later, or enhanced sampling —
@@ -1700,7 +1700,7 @@ costs nothing to adopt or to decline.
 independent things now point the same way on it: our own gate question 1 (200 ps
 is as accurate at matched cost and slightly more precise), our own overlap
 diagnostic (**0/80 forward and reverse transitions cross dG on every complex leg
-examined, hysteresis 38–55 kJ/mol** — but see `notes/07` §5m: measured on all
+examined, hysteresis 38–55 kJ/mol** — but see `notes/04_evidence_and_verdicts.md` §5m: measured on all
 28 complex legs now on disk, 14 cross zero times and 14 cross 1–11 times, and
 which is which is set by dissipation, **not** by tier. Within `A_standard`
 alone hysteresis runs 13.2–55.0 kJ/mol. This line describes the legs that were

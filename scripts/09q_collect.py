@@ -26,7 +26,7 @@ staging, both copies intact, for a person to look at.
 
 THE CONFLICT REPORT IS ALSO THE MEASUREMENT. Two sites computing the same run
 from identical inputs and identical seeds is how this project answers "does the
-syntax build agree with ada's" -- see notes/06. A conflict here is therefore
+syntax build agree with ada's" -- see notes/03_protocol_and_principles.md. A conflict here is therefore
 not always a mistake; it is sometimes the experiment. The report prints both
 numbers, their difference, and whether that difference is inside the combined
 error, so the answer can be read straight off it either way.

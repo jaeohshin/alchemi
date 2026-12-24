@@ -87,17 +87,15 @@ Sites: desktop (RTX 4090), `ada` and `syntax` (A40/A10, shared /gpfs).
 
 ---
 
-## Where the reasoning lives
+## Where the reasoning lives — five notes
 
-| | |
+| | contains |
 |---|---|
-| challenge rules, dates, submission format | [notes/03](notes/03_challenge_spec_and_pmx_plan.md) |
-| why the network looks like it does | [notes/05](notes/05_perturbation_network.md) |
-| rules this project will not break | [notes/06](notes/06_protocol_and_principles.md) |
-| every test, its verdict, and the literature behind it | [notes/07](notes/07_analysis_plan.md) |
-| what is still a human's call | [notes/10](notes/10_decisions_pending.md) |
-| what the pipeline decides alone, and where it stops | [notes/11](notes/11_automation_policy.md) |
-| receptor prep · pilot MD · crystal waters | [02](notes/02_receptor_prep_and_em.md) · [04](notes/04_gromacs2025_dualff_and_pilot_md.md) · [09](notes/09_crystal_waters.md) |
+| [01 system and setup](notes/01_system_and_setup.md) | the compounds, the receptor, the GROMACS and dual-force-field build, the pilot MD, the structural waters |
+| [02 challenge and network](notes/02_challenge_and_network.md) | the rules, dates and submission format; the (L, X, R) lattice and why the 108 edges are these 108 |
+| [03 protocol and principles](notes/03_protocol_and_principles.md) | the rules this project will not break, and what each cost to learn |
+| [04 evidence and verdicts](notes/04_evidence_and_verdicts.md) | every test run, its registered prediction, its verdict, and the literature behind it |
+| [05 decisions and automation](notes/05_decisions_and_automation.md) | what is still a human's call, and what the pipeline decides alone before it stops and asks |
 
 Two findings that shape all of the above: **longer switches do not restore
 work-distribution overlap** — splitting the path does; and **replicate count

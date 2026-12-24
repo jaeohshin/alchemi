@@ -5,7 +5,7 @@
 This is the half of the pipeline that did not exist. Everything upstream of it
 produces a ddG per edge per force field; the submission needs 50 rows of
 per-compound potency plus one row per edge, in kcal/mol, with no NaN and no
-missing compound. See notes/07 for the plan this implements and for which of
+missing compound. See notes/04_evidence_and_verdicts.md for the plan this implements and for which of
 its choices are settled and which are not.
 
     108 edges  ->  per-species dG (cinnabar MLE)  ->  50 molecules  ->  CSVs
@@ -62,7 +62,7 @@ RT_KCAL = 0.0019872041 * 298.15
 
 # Populations of the protonation microstates at pH 7.5, for `--microstates
 # dominant`. These are NOT computed here: they are read off the literature pKa
-# ranges in notes/01, and the note is carried into the output so that nobody
+# ranges in notes/01_system_and_setup.md, and the note is carried into the output so that nobody
 # reads a weight of 1.0 as a measurement.
 #
 #   A_027  both amines pKa 8.5-9.3  -> +2 is >90% populated, minor state is
@@ -72,10 +72,10 @@ RT_KCAL = 0.0019872041 * 298.15
 #          is wrong by up to ~0.6 kcal/mol on this one compound
 DOMINANT_MICROSTATE = {
     "A_027": ({"A_027": 1.0, "A_027_q1": 0.0},
-              "pKa 8.5-9.3 (notes/01): the +2 state is >90% populated at "
+              "pKa 8.5-9.3 (notes/01_system_and_setup.md): the +2 state is >90% populated at "
               "pH 7.5; the minor state would shift dG by ~0.06 kcal/mol"),
     "A_052": ({"A_052": 1.0, "A_052_q2": 0.0},
-              "pKa 6.8-7.5 (notes/01): +1 taken as dominant, but the +2 "
+              "pKa 6.8-7.5 (notes/01_system_and_setup.md): +1 taken as dominant, but the +2 "
               "fraction is 0.17-0.50 across that range. THIS IS A CHOICE, not "
               "a measurement, and it is wrong by up to ~0.6 kcal/mol here"),
 }
@@ -155,7 +155,7 @@ def run_mle(edges: list[tuple[str, str, float, float]]
         raise SystemExit(
             "the edge graph is not connected — some species would have no dG "
             "at all, and the submission forbids a missing row. Check which "
-            "edges were excluded (notes/07 section 3: minimum degree is 2, so "
+            "edges were excluded (notes/04_evidence_and_verdicts.md section 3: minimum degree is 2, so "
             "losing two edges at one node orphans it)")
     fe.generate_absolute_values()
     df = fe.get_absolute_dataframe()
@@ -390,16 +390,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ff", required=True, choices=list(FFS) + ["average"],
                     help="how to combine the two force fields. No default: "
-                         "notes/07 section 5(b) leaves this open")
+                         "notes/04_evidence_and_verdicts.md section 5(b) leaves this open")
     ap.add_argument("--microstates", required=True,
                     choices=["dominant", "equal"],
                     help="how to weight protonation microstates. No default: "
-                         "notes/07 section 5(d) leaves this open")
+                         "notes/04_evidence_and_verdicts.md section 5(d) leaves this open")
     ap.add_argument("--network-ddg", required=True,
                     choices=["measured", "from-mle"],
                     help="how to collapse species edges onto molecule pairs. "
                          "No default: the dry run discovered this choice and "
-                         "notes/07 records it as open")
+                         "notes/04_evidence_and_verdicts.md records it as open")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--synthetic", action="store_true",
                     help="invent self-consistent ddG and check the chain "

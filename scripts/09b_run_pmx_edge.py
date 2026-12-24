@@ -179,11 +179,11 @@ def fix_tc(mdp: Path, leg: str, nstdhdl: str | None = None) -> None:
 
 
 # The settings this project has committed to following, from Gapsys et al. 2020
-# (see notes/06_protocol_and_principles.md). Checked on the mdp file that
+# (see notes/03_protocol_and_principles.md). Checked on the mdp file that
 # grompp is actually about to read, not on the template, because the template
 # is only the start of the story: substitutions and fix_tc both rewrite lines,
 # and a rewrite that disagrees with the protocol used to pass unnoticed.
-# Every row of the conformance table in notes/06 that an mdp file can carry.
+# Every row of the conformance table in notes/03_protocol_and_principles.md that an mdp file can carry.
 # The six that were here first were the ones a bug had already been found in;
 # the rest were claimed in writing as "match" and never checked, which is the
 # same gap Principle 5 was written about. A claim nobody verifies is a claim
@@ -809,7 +809,7 @@ def main() -> None:
     # "switch_ps": 200 into edge_summary.json -- and ran 25000 steps x 2 fs =
     # 50 ps, exactly like every baseline replicate. Two 2.2 h runs that measured
     # the protocol they were meant to be a control for, and an arm written up in
-    # notes/07 5m as "4x the switching cost bought nothing" when the cost was
+    # notes/04_evidence_and_verdicts.md 5m as "4x the switching cost bought nothing" when the cost was
     # never spent. The per-leg record in legs.<leg>.switch_ps held the truth
     # the whole time, which is how it was caught.
     #

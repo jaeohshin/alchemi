@@ -14,7 +14,7 @@ numbers do.
 
 ## 1. What the challenge actually wants
 
-From `notes/03`, the official schema:
+From `notes/02_challenge_and_network.md`, the official schema:
 
 | file | rows | columns |
 |---|---|---|
@@ -67,7 +67,7 @@ applied.
   BAR assumes only the Crooks relation. `JARZ_Gauss` sat 48 kJ/mol away from
   BAR on that edge, which is what assuming what the data rejects costs.
 - **Per-edge error: `max(replicate SEM, bootstrap/sqrt(n))`.** *Settled, on a
-  measurement.* `09j`; see `notes/06` Principle 7 for the test that replaced
+  measurement.* `09j`; see `notes/03_protocol_and_principles.md` Principle 7 for the test that replaced
   the old scatter check (which had 36.7 % power against a true 2x
   understatement).
 - **Per-leg BAR error: the larger of bootstrap and analytical.** *Settled.*
@@ -146,7 +146,7 @@ propagate the two errors through it analytically or by sampling.
 dG_app = -RT ln[ sum_i f_i exp(-dG_i/RT) ],   f_i from pKa and pH 7.5
 ```
 
-and `f_i` is an input this project does not have. `notes/01` carries literature
+and `f_i` is an input this project does not have. `notes/01_system_and_setup.md` carries literature
 *ranges*, not computed values:
 
 | molecule | pKa estimate | fraction of the protonated state at pH 7.5 |
@@ -259,7 +259,7 @@ Three caveats, because this result will be quoted:
 1. The planted ΔG are i.i.d. normal. A real potency distribution with ties or
    clusters changes how sensitive τ is to a given error.
 2. Per-edge errors are drawn independent and Gaussian. The real ones are
-   correlated through shared end states, and `notes/06` records that BAR's
+   correlated through shared end states, and `notes/03_protocol_and_principles.md` records that BAR's
    bootstrap is *conservative* in our regime rather than optimistic.
 3. **This measures the analysis contribution only.** τ here is against a planted
    computational truth, so it says nothing whatever about force-field error,
@@ -571,7 +571,7 @@ eq0 occupied 120/151 frames (79%), eq1 **0/151**, minimum approach 5.20 A.
 
 09t's dry run already changed what we think the mechanism is. `gmx solvate`
 leaves this site empty in **all three** structures checked — nearest water
-5.91-5.96 A — so the 5/12 occupancy in `notes/09` section 4 came entirely from
+5.91-5.96 A — so the 5/12 occupancy in `notes/01_system_and_setup.md` section 4 came entirely from
 waters **entering during equilibration**, not from placement variance. The target
 geometry is identical to two decimals across three different edges: clearance
 2.86 A, H-bonds 3.06 / 2.62 / 2.61 A to Ser163 OG, Leu149 O, Ala164 O.
@@ -682,7 +682,7 @@ Taken together those say the same thing twice: **averaging the two is worth more
 than choosing between them.** With no systematic offset, the mean of two draws
 has roughly 1/sqrt(2) of the spread of one, so a single-force-field prediction
 carries about **0.86 kcal/mol from the force-field choice alone**, before any
-sampling error. That is the argument for the consensus route in `notes/08` rule
+sampling error. That is the argument for the consensus route in `notes/05_decisions_and_automation.md` rule
 on combining GAFF2 and OpenFF, and it is now a measurement rather than a
 preference.
 
@@ -758,7 +758,7 @@ moved **away**, past the requirement and out the other side by 3.4 kcal/mol.
 mean would open it by about 3.8 kcal/mol. Either the closure at 6 ns was
 compensating errors cancelling, or lengthening one leg of one edge has
 introduced an error of its own. Cycle closure cannot tell those apart, which is
-exactly the failure mode `notes/06` Principle 1's corollary warns about.
+exactly the failure mode `notes/03_protocol_and_principles.md` Principle 1's corollary warns about.
 
 ### A limitation of this test, which is mine and not the protocol's
 
@@ -840,7 +840,7 @@ treatment seeds. I had the design right and did not wait for it.
 Replicate SD is at least 1.18 at 6 ns and at least 2.70 at 15 ns, while the
 per-run reported BAR error is 0.20-0.67. The reported error understates the real
 spread here by a factor of **2 to 5** — against the ratio of **1.22** measured on
-the well-behaved `A_002__A_020` over 5 replicates (`notes/06`). The per-run error
+the well-behaved `A_002__A_020` over 5 replicates (`notes/03_protocol_and_principles.md`). The per-run error
 bar is not a little optimistic on this edge; it is meaningless.
 
 **And the worst offender has the smallest error bar.** r6 reports **0.198**, the
@@ -911,7 +911,7 @@ triggered**.
 
 (These five are the merged flag-off runs. The six-run figures quoted earlier,
 mean -0.607 SD 0.207, included syntax's own r1 at -0.332, which 09q holds
-unmerged as the deliberate site-comparison pair in `notes/06`. Either set gives
+unmerged as the deliberate site-comparison pair in `notes/03_protocol_and_principles.md`. Either set gives
 the same verdict.)
 
 ### Prediction 3 — unmeasurable, as section 5i established
@@ -932,7 +932,7 @@ by omission — and r7 is n=1.
 **The scope, which the user should see before deciding.** Only **5 of 108 edges**
 touch A_033: `A_018__A_033`, `A_029__A_033`, `A_033__A_052`, `A_005__A_033`
 (all A_standard) and `A_033__A_048` (C_heavy). So the flag is *necessary* for 5
-edges and *harmless* on the rest. But `notes/06` Principle 1's corollary forbids
+edges and *harmless* on the rest. But `notes/03_protocol_and_principles.md` Principle 1's corollary forbids
 running two edges of one cycle under different settings, and A_033 sits at degree
 5 in a graph with 36 triangles, so **applying it only to those 5 is not
 available**. The real choice is:
@@ -1127,7 +1127,7 @@ the arm is **not** judged here. What r11 does settle is a premise.
 
 Test 2's registered prediction (b) reads *"transitions crossing dG rises above
 0/80 — this is the one that matters"*, resting on a diagnostic quoted in
-`notes/06` as **"0/80 forward and reverse transitions cross dG on every complex
+`notes/03_protocol_and_principles.md` as **"0/80 forward and reverse transitions cross dG on every complex
 leg examined, hysteresis 38-55 kJ/mol"**. Measured tonight on **every complex
 leg with work on disk**, 28 of them:
 
@@ -1172,7 +1172,7 @@ replicates (r1, r4, r5, r6, r7); r8/r9 are the state-B arm and excluded.
 
 Read together, on this run: **four times the switching cost bought nothing
 measurable on a tier-A edge.** If r12 agrees, that is an argument for keeping
-50 ps -- the opposite of where the three converging lines in `notes/06` pointed,
+50 ps -- the opposite of where the three converging lines in `notes/03_protocol_and_principles.md` pointed,
 and it would be the only tier-A measurement among them.
 
 One run of two. r12 decides whether this is the arm or the seed.
@@ -1436,7 +1436,7 @@ had run. Different end state, different mechanism.
 So the question section 5o set out to answer -- is the eq1 explosion
 reproducible? -- is **still unanswered**, because the second attempt never
 reached eq1. What the second failure did do is add evidence to the separate
-open CUDA defect in `notes/06`, where it fits neither standing hypothesis: the
+open CUDA defect in `notes/03_protocol_and_principles.md`, where it fits neither standing hypothesis: the
 edge contains no A_033, and it was the only one of our jobs on its node.
 
 `A_036__A_043` has now cost **3.4 h** and failed twice. The tier-B cost figure
@@ -1794,7 +1794,7 @@ GROMACS prints is the client's view; the MPS server log is the only place the
 *server's* view of a client fault is written, and we have thrown away three
 copies of it. Preserving that directory is the single most informative change
 available, it alters no simulation parameter, and it is still an edit to 09h —
-so it is recorded here and in `notes/10` as a decision rather than made. A
+so it is recorded here and in `notes/05_decisions_and_automation.md` as a decision rather than made. A
 fourth attempt launched *before* that change would most likely fail in the same
 71 seconds and teach nothing, which is why none has been submitted.
 

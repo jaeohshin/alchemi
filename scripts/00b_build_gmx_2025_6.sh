@@ -13,7 +13,7 @@
 # A binary built for ONE architecture cannot run on another. PTX is
 # forward-compatible only, so an sm_89 build has no path down to the A10's
 # sm_86: GROMACS reports the GPU as "non-functional" and aborts. That is
-# measured, not assumed -- see notes/06. Hence GMX_ARCH, and hence the
+# measured, not assumed -- see notes/03_protocol_and_principles.md. Hence GMX_ARCH, and hence the
 # multi-architecture build below, which carries a cubin per listed target and
 # picks the right one at run time with no performance cost.
 #
