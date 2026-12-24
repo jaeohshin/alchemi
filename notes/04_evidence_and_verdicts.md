@@ -2313,3 +2313,128 @@ improvements came at a higher cost." Wan uses 100. We use 80.
    design question, not a parameter.
 6. Report a published overlap measure, not only our crossing count, and stop
    quoting the Gaussian calibration as a bound.
+
+---
+
+## 6e. The overlap coefficient: same definition as Wan 2023, an unstated estimator, and a gate that would have failed every run (2026-12-24)
+
+The automation policy's first draft (`notes/05_decisions_and_automation.md` P2)
+passed an edge at overlap ≥ 0.50 and failed it below 0.10, citing Wan, Bhati &
+Coveney, JCTC 19, 7846 (2023). Before those numbers were approved they were
+checked two ways: against the paper's full text (PMC10653111, open access,
+doi 10.1021/acs.jctc.3c00842), and against our own 80 finished legs.
+
+### Is their overlap the quantity we compute? Yes.
+
+> "we define an overlap coefficient as the area of intersection of the two
+> probability density functions"
+
+> "The overlap is calculated as the intersection of the areas under the
+> probability distribution functions of the forward and reverse work values
+> from the complex simulations." (Figure 4 caption)
+
+Work distributions, forward against reverse — not the λ-window overlap matrix.
+`09m`'s `overlap()` computes the same area. One difference: they use the
+complex leg only; we take the smaller of the two legs. On our data the complex
+leg is the smaller in 37 of 40 runs, and the three exceptions are all the
+charge bridge `A_018__A_035`, so the two agree in practice.
+
+### Are the units the same? It does not matter.
+
+They work in kcal/mol, we in kJ/mol. The coefficient is dimensionless and
+invariant under a linear rescaling of the axis. Measured rather than assumed:
+dividing our work values by 4.184 and recomputing moves the 60-bin value from
+0.487 to 0.488 on one leg and not at all on the other four tried.
+
+### What is not the same: the estimator, which they do not state.
+
+Their full text contains no "histogram", no "bins", no "kernel", no "density
+estimate". The definition is given; how the area was computed from 100 work
+values is not. That matters, because a histogram overlap depends on the bin
+count, in one direction only:
+
+| leg | 20 bins | 60 bins (`09m`) | 120 bins | fitted normals |
+|---|---|---|---|---|
+| `A_002__A_020` r1 water | 0.525 | 0.487 | 0.363 | 0.506 |
+| `A_002__A_020` r1 complex | 0.150 | 0.125 | 0.100 | 0.182 |
+| `A_020__A_050` r6 complex | 0.112 | 0.075 | 0.050 | 0.147 |
+| `A_002__A_050` r1 complex | 0.012 | **0.000** | 0.000 | 0.016 |
+
+Fine bins leave cells where only one direction happens to have a sample, and
+each contributes zero. **The histogram estimate is biased downwards, and most
+strongly at low overlap — where the decision is.** Over the 68 legs whose
+histogram value is not zero, the KDE estimate is a median **1.43×** the
+histogram's and the fitted-normal estimate **1.28×**. Of the 12 legs at exactly 0.000 by histogram, **6 exceed 0.01 by
+KDE**. "Zero overlap" in this project has mostly meant sparse, not disjoint.
+
+So `09m` now reports three estimates (`coefficient`, `coefficient_kde`,
+`coefficient_gauss`). The 60-bin value is kept unchanged, so every number
+written before today still means what it said.
+
+### What the paper actually recommends about low overlap
+
+Their outcome classes, confirmed as recorded in §6d: zero overlap, 19 of 30
+pairs (63.3 %) worse than 2 kcal/mol; between 0 and 0.5, 53 of 279 (19.0 %);
+above 0.5, 5 of 194 (2.6 %). But the sentences that follow are these:
+
+> "The BAR implementation of CHARMM employs a ≥1% overlap as a guideline for
+> generating free energy predictions. However, our analysis in Figure 4a
+> indicates that the absence of overlap does not lead to an abrupt increase in
+> the inaccuracy of predicted binding free energy differences. Therefore, we
+> would recommend that a warning message be issued instead of rejecting the
+> free energy estimate when the overlap is low or absent."
+
+The draft rejected below 0.10. The paper it cited says: warn, do not reject —
+and the only numerical floor it mentions is CHARMM's 0.01, a tenth of ours.
+I had also written that no published number existed for the lower line. One
+did, in the paper I was citing.
+
+### What the draft gate would have done to our own runs
+
+Applied as drafted (60-bin histogram, smaller of the two legs) to the 40 runs
+with both legs on disk: **0 pass, 12 marginal, 16 fail, 12 hard-fail.** Every
+edge would have climbed the ladder. A gate that fails everything separates
+nothing.
+
+And it would have failed the wrong edges. `A_002__A_020` scores 0.087–0.312, in
+the draft's fail-to-marginal band, in all 12 of its gaff2 replicates on disk;
+it is also the most reproducible edge we have, ΔΔG −0.667 kcal/mol with a
+replicate SD of 0.180 over its 10 runs at 50 ps. `A_020__A_050`, in the same
+band, has a replicate SD of 1.888 over 6. Overlap in this range has not told
+the two apart.
+
+Under the revision — a warning where all three estimates fall below 0.01 — the
+same 40 runs give **0 above 0.50, 35 between, 5 warned**; 5 of 80 legs.
+
+### Why our overlaps sit below theirs
+
+Their recommended protocol: 5 × 10 ns end-state sampling, 100 transitions of
+**250 ps**. Ours: 6 ns, 100 transitions of **50 ps**. A fivefold shorter switch
+dissipates more and overlaps less; none of our 40 runs reaches their upper
+class. Their percentages therefore transfer as a direction, not as numbers.
+This does not reopen the switch-length decision (§6a): their own BACE_scaff
+went 250 ps → 2 ns and "the overlap between the two distributions does not
+manifest a significant increase", and for 50 ps the cost they report is the
+crash rate (5.5 %, up to 20.5 % in some systems), which is the thing §6d item 4
+already says to measure.
+
+### Also confirmed from the full text, for the replicate rule
+
+"For general practice, we recommend a choice of five replicas for the
+equilibrium simulations at the end points." Our floor 3 / cap 5 stands.
+Two differences are recorded rather than changed: their convergence figure for
+the hardest system is a change below **0.42** kcal/mol per added replica,
+against our 0.20 (which is their 5 → 6 average, 0.19); and they estimate that
+change by bootstrap over 100,000 resamples of 20 runs, where we take the plain
+difference of consecutive running means.
+
+### Consequences
+
+1. P2 is a warning, not a gate; the line is 0.01; three estimates, all of which
+   must agree. `OVERLAP_WARN` in `09m` carries the number.
+2. With no "failed" verdict from P2, the ladder (P3) is entered on an outcome
+   failure — a cycle-closure suspect (P5) or an edge unconverged at the cap
+   (P4) — and the overlap label only chooses the rung. That entry rule is new,
+   it is ours, and it has not been approved.
+3. `09m`'s low-crossing message no longer says "a slower switch is the knob".
+   It contradicted §6d.

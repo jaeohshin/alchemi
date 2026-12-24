@@ -451,61 +451,98 @@ result or into a silently missing edge.
 
 ---
 
-### P2 — The edge quality gate
+### P2 — The edge overlap warning
 
-**Core idea.** Judge an edge on the **overlap of its forward and reverse work
+**Core idea.** Measure the **overlap of an edge's forward and reverse work
 distributions**, because that is the quantity published work ties directly to
-outcome. Not on dissipation, and not on the crossing count this project
+outcome — and attach a **warning** when it is very low. Never reject an edge on
+overlap alone. Not dissipation, and not the crossing count this project
 invented.
+
+*Revised 2026-12-24, the same day it was drafted. The first draft made this a
+pass/fail gate with a fail line at 0.10. Three things were wrong with it, all
+found by reading the paper it cited and by applying it to our own finished
+runs; see Grounding.*
 
 **Detail.**
 
-- **Measure.** The overlap coefficient of the two work distributions,
-  computed non-parametrically so it is deterministic and auditable:
+- **Measure.** The overlap coefficient — the area where the two work densities
+  intersect — per leg, as `scripts/09m_work_diagnostics.py` computes it, in
+  **three estimates of the same area**:
 
   ```
-  bins   = ceil(sqrt(n_F + n_R)) shared bins spanning the union of the samples
-  OVL    = sum_i min( f_F,i , f_R,i )        f = frequencies normalised to 1
+  hist    60 shared bins over the union of the samples   (biased low)
+  kde     Gaussian KDE, Scott bandwidth                  (no bin edges; smooths)
+  gauss   two fitted normals, overlapped analytically    (assumes Gaussianity)
   ```
 
-  computed per leg; an edge takes the **minimum** of its complex and water leg.
-  Reported alongside it, but not used as a gate: dissipated work
-  `W_diss = hysteresis / 2`, and the crossing count.
+  An edge takes the **minimum over its complex and water leg** of each. All
+  three are reported. Reported alongside, and likewise not acted on: dissipated
+  work `W_diss = hysteresis / 2`, and the crossing count.
 
 - **Thresholds.**
 
-  | OVL | verdict | action |
+  | overlap | label | action |
   |---|---|---|
-  | ≥ 0.50 | pass | no further work |
-  | 0.10 – 0.50 | marginal | ladder rung 2 (replicates) |
-  | < 0.10 | fail | ladder rung 1 |
-  | = 0 | fail, hard | skip to rung 3; rungs 1–2 do not help here |
+  | ≥ 0.50 | — | none |
+  | 0.01 – 0.50 | — | none; the three numbers are reported |
+  | **all three estimates < 0.01** | `low_overlap` **warning** | **kept**, carried into the submission with the label; see P3 for what the label does |
 
-- **Aggregate stop.** More than **30 %** of completed edges fail → halt and
-  page. At that rate the protocol is wrong, not the edges.
+  The warning requires all three to agree, so that no edge is labelled for the
+  histogram's bin-edge artefact alone.
 
-- **Grounding.** Wan, Bhati & Coveney, JCTC 19, 7846 (2023) measured the
-  relationship directly over 500+ transformations: with **zero overlap, 63.3 %**
-  of pairs were worse than 2 kcal/mol against experiment; with **overlap > 0.5,
-  only 2.6 %** were. The 0.5 boundary is theirs. The 0.1 boundary is ours, set
-  as the midpoint of the interval they did not resolve, and it is the weakest
-  number in this document — it should be revisited once replicate 1 of the
-  network has produced an OVL distribution over all 108 edges.
-  Klimovich, Shirts & Mobley, JCAMD 29, 397 (2015) give the nearest published
-  low-overlap caution for a related quantity: below **0.03** on the overlap
-  matrix "not only will the estimated variance increase but the free energy
-  estimate itself will likely be substantially incorrect, perhaps by far more
-  than the estimated variance."
+- **Aggregate stop.** More than **30 %** of completed edges carry `low_overlap`
+  → halt and page. At that rate the protocol is wrong, not the edges.
+
+- **Grounding.**
+  *The definition is published and is ours exactly.* Wan, Bhati & Coveney, JCTC
+  19, 7846 (2023), full text read 2026-12-24: "we define an overlap coefficient
+  as the area of intersection of the two probability density functions", of
+  "the forward and reverse work values from the complex simulations". It is the
+  work-distribution overlap, not the λ-window overlap matrix of MBAR. It is
+  dimensionless, and measured to be unit-independent: recomputing our legs in
+  kcal/mol instead of kJ/mol moves it by at most 0.001.
+  *Their outcome classes.* Over 503 ligand pairs at 250 ps: **zero overlap, 19
+  of 30 pairs (63.3 %)** worse than 2 kcal/mol against experiment; **between 0
+  and 0.5, 53 of 279 (19.0 %)**; **above 0.5, 5 of 194 (2.6 %)**.
+  *Their conclusion, which the first draft contradicted.* "The absence of
+  overlap does not lead to an abrupt increase in the inaccuracy of predicted
+  binding free energy differences. Therefore, we would recommend that **a
+  warning message be issued instead of rejecting the free energy estimate**
+  when the overlap is low or absent." Hence a label and not a verdict.
+  *The 0.01 line is the one published floor.* "The BAR implementation of CHARMM
+  employs a ≥1 % overlap as a guideline for generating free energy predictions"
+  (their ref 47). The first draft's 0.10 had no source and was ten times
+  stricter. Klimovich, Shirts & Mobley, JCAMD 29, 397 (2015) give **0.03** as "a
+  caution sign", but for the overlap *matrix* between λ windows — a related
+  quantity, not this one, and so not used as the line.
+  *Why three estimates.* Wan et al. state no estimator: their full text contains
+  no "histogram", "bins", "kernel" or "density estimate". And the estimator
+  matters most exactly where the line is drawn
+  (`notes/04_evidence_and_verdicts.md` §6e): a histogram overlap is biased
+  downwards, more so with more bins, and at 60 bins and n = 80 it reports
+  0.000 for legs whose smooth estimates are 0.01–0.07. Of the 12 legs on disk
+  at exactly 0.000 by histogram, **6 are above 0.01 by KDE**.
+  *What our own runs say.* Of 40 finished runs, by the largest of the three
+  estimates on the complex leg: **0 reach 0.50, 35 lie between 0.01 and 0.50, 5
+  are below 0.01.** Under the first draft every one of the 40 would have been
+  sent up the ladder. And overlap does not track reliability here:
+  `A_002__A_020` sits at 0.09–0.31 by histogram, yet it is the most reproducible
+  edge we have, replicate SD 0.180 kcal/mol over 10 gaff2 runs at 50 ps, while
+  `A_020__A_050` in the same band has SD 1.888 over 6.
+  *Why our overlaps sit below theirs.* Their recommended protocol is 250 ps
+  transitions from 5 × 10 ns of end-state sampling; ours is 50 ps from 6 ns.
+  A fivefold shorter switch dissipates more. Their percentages therefore do
+  not transfer to us as numbers, only as a direction.
   Wu & Kofke, JCP 123, 054103 (2005) show the relative entropy between the two
   work distributions equals `βW_diss` exactly, which is why dissipation is
   reported: it is the same information on a log scale, and it is what
   Jarzynski, PRE 73, 046105 (2006) showed the required number of transitions
-  grows exponentially in. Dissipation is *not* the gate because Beyer et al.
+  grows exponentially in. Dissipation is *not* the measure because Beyer et al.
   (arXiv 2026) demonstrate intermediates that cut estimator MSE by >10× while
-  "need not dissipate less work": minimising dissipation does not guarantee
-  convergence. The crossing count is not the gate because no published work
-  counts crossings or sets a threshold on them — this project invented it
-  (`notes/04_evidence_and_verdicts.md` §6d).
+  "need not dissipate less work". The crossing count is not the measure because
+  no published work counts crossings or sets a threshold on them — this project
+  invented it (`notes/04_evidence_and_verdicts.md` §6d).
 
 ---
 
@@ -516,10 +553,27 @@ never waits for a human until the ladder is exhausted.
 
 **Detail.**
 
+- **What puts an edge on the ladder** (rewritten 2026-12-24, when P2 stopped
+  being a gate). **An outcome failure, never overlap alone.** An edge enters
+  when it is the suspect of a failing cycle (P5), or when it is still moving at
+  the replicate cap (P4) *and* carries P2's `low_overlap` label. The label
+  decides the rung:
+
+  | the edge is | enters at |
+  |---|---|
+  | P5 suspect, with `low_overlap` | rung 1 |
+  | P5 suspect, without it | rung 2 (as P5 states) |
+  | P4 `unconverged`, with `low_overlap` | rung 1 |
+  | P4 `unconverged`, without it | not on the ladder — flagged and carried (as P4 states) |
+  | `low_overlap` and nothing else | not on the ladder — labelled and carried |
+
+  Where the sampling evidence and the outcome evidence agree, the edge is
+  removed, which is free. Where only one speaks, the cheaper reading is kept.
+
 | rung | action | cost | when it is skipped |
 |---|---|---|---|
 | 1 | **Reroute**: drop the edge, use an existing path between the same two ligands | **zero** | charge bridges (no alternative path exists) |
-| 2 | **More replicates**, up to the P4 cap | ~1 run each | OVL = 0 |
+| 2 | **More replicates**, up to the P4 cap | ~1 run each | the edge is already at the cap |
 | 3 | **Split the path**: charge bridges → 3-step (decharge / vdW / recharge). Others → insert an intermediate ligand | ~2× the edge | — |
 | 4 | **Drop and flag** in the submission | zero | — |
 
@@ -644,7 +698,7 @@ submission cooldown built in.
 | # | condition | meaning |
 |---|---|---|
 | P1 | > 10 % of runs fail in 24 h | infrastructure, not science |
-| P2 | > 30 % of edges fail the overlap gate | the protocol is wrong |
+| P2 | > 30 % of edges carry the `low_overlap` warning | the protocol is wrong |
 | P3 | > 10 edges reach rung 3 | the network design is wrong |
 | P4 | > 20 % of edges at the replicate cap still moving | sampling is insufficient network-wide |
 | P5 | > 25 % of cycles fail closure | protocol or force field |
@@ -669,7 +723,7 @@ that cannot be undone.
    parameters are frozen across the network; two edges of a cycle run under
    different settings break closure in a way no diagnostic can separate from a
    sampling problem (`scripts/09l` docstring).
-2. **Any change to this document.** Including the "weakest number" at P2.
+2. **Any change to this document.** Including the 0.01 line at P2.
 3. **Entering ladder rung 3.** It changes the chemistry, not a parameter.
 4. **Releasing held cluster jobs**, or any action that consumes another
    person's share of a shared machine.
@@ -688,9 +742,11 @@ that cannot be undone.
 
 | policy | number | confidence |
 |---|---|---|
-| P2 | OVL ≥ 0.50 pass | **published** (Wan 2023) |
-| P2 | OVL < 0.10 fail | **ours** — the weakest number here |
-| P2 | > 30 % edges fail → stop | ours |
+| P2 | overlap < 0.01 → warning | **published** (CHARMM's BAR guideline, via Wan 2023 ref 47) |
+| P2 | a warning, not a rejection | **published** (Wan 2023) |
+| P2 | all three estimates must agree | ours — Wan state no estimator |
+| P2 | > 30 % edges warned → stop | ours |
+| P3 | ladder entry needs an outcome failure (P4 or P5) | ours |
 | P4 | 0.20 kcal/mol stopping rule | **published** (Wan 2023, 5→6) |
 | P4 | floor 3, cap 5 | ours, consistent with the literature's "ensembles required" |
 | P5 | 2 σ cycle tolerance | ours |

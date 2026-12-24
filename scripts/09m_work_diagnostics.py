@@ -65,6 +65,21 @@ RT = 8.314462618e-3 * 298.15        # kJ/mol at the simulation temperature
 # relative to how wide the work distribution happens to be.
 DRIFT_FLOOR_KJ = 2.0
 
+# Below this overlap coefficient a leg carries a warning. It is the one
+# published floor for the overlap of forward and reverse work distributions:
+# CHARMM's BAR implementation uses >= 1 % "as a guideline for generating free
+# energy predictions", as cited by Wan, Bhati & Coveney, JCTC 19, 7846 (2023),
+# their ref 47. A WARNING and never a rejection, on Wan's own conclusion: "the
+# absence of overlap does not lead to an abrupt increase in the inaccuracy of
+# predicted binding free energy differences. Therefore, we would recommend
+# that a warning message be issued instead of rejecting the free energy
+# estimate when the overlap is low or absent." Until 2026-12-24 the draft
+# policy rejected below 0.10, a number with no source, ten times stricter
+# than the published one, and applied as the thing its own citation advises
+# against. notes/05_decisions_and_automation.md P2 is the authority; this
+# constant must agree with it.
+OVERLAP_WARN = 0.01
+
 
 def pmx_missing() -> str | None:
     """Why pmx's BAR cannot be used here, or None if it can.
@@ -234,14 +249,38 @@ def assess_leg(legdir: Path) -> dict | None:
         ov = overlap(wfl, wrl, dg_mid)
         out["overlap"] = ov
         cross = min(ov["fwd_below_dG"], ov["rev_above_dG"])
+
+        def _fmt(v):
+            return "n/a" if v is None else f"{v:.3f}"
+
+        three = (f"overlap {ov['coefficient']:.3f} hist / "
+                 f"{_fmt(ov.get('coefficient_kde'))} kde / "
+                 f"{_fmt(ov.get('coefficient_gauss'))} gauss")
         if cross < 2:
             flags.append(
                 f"only {ov['fwd_below_dG']}/{ov['n_fwd']} forward and "
                 f"{ov['rev_above_dG']}/{ov['n_rev']} reverse transitions cross "
-                f"dG (overlap {ov['coefficient']:.3f}, hysteresis "
+                f"dG ({three}, hysteresis "
                 f"{ov['hysteresis_kJ']:.0f} kJ/mol) — BAR's error bar stays "
                 f"honest this far out but grows fast; below this it becomes "
-                f"uninformative rather than wrong. A slower switch is the knob")
+                f"uninformative rather than wrong. A WARNING, not a rejection "
+                f"(Wan 2023). Lengthening the switch is not the remedy: their "
+                f"8x lengthening left the overlap unchanged")
+        # The overlap warning proper, on the best of the three estimates so
+        # that a leg is not flagged for the histogram's bin-edge artefact
+        # alone. 0.01 is the one published floor: CHARMM's BAR, as cited by
+        # Wan et al. (their ref 47). It is a warning because Wan's own
+        # conclusion is that "the absence of overlap does not lead to an
+        # abrupt increase in the inaccuracy" and that a warning should be
+        # issued "instead of rejecting the free energy estimate".
+        best = max(v for v in (ov["coefficient"], ov.get("coefficient_kde"),
+                               ov.get("coefficient_gauss")) if v is not None)
+        ov["coefficient_best"] = round(best, 4)
+        ov["low_overlap_warning"] = bool(best < OVERLAP_WARN)
+        if best < OVERLAP_WARN:
+            flags.append(
+                f"LOW OVERLAP WARNING: {three}; the largest is below "
+                f"{OVERLAP_WARN} — report this leg, do not drop it")
     except Exception:                                         # pragma: no cover
         pass
 
@@ -289,6 +328,55 @@ def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
     the missing tail is exactly what BAR cannot see, and this table does not
     cover it. Only replicate spread would settle that, and the gate runs at
     n = 1.
+
+    THREE ESTIMATES, not one, added 2026-12-24. The definition -- the area
+    where the two densities overlap -- is Wan, Bhati & Coveney's exactly
+    (JCTC 19, 7846 (2023): "we define an overlap coefficient as the area of
+    intersection of the two probability density functions", of "the forward
+    and reverse work values from the complex simulations"). So the number is
+    comparable to theirs in DEFINITION. It is not obviously comparable in
+    ESTIMATE, and the gap matters at the low end where we decide things:
+
+        leg                          20 bins   60 bins  120 bins  Gaussian
+        A_002__A_020 r1 water          0.525     0.487     0.363     0.506
+        A_002__A_020 r1 complex        0.150     0.125     0.100     0.182
+        A_020__A_050 r6 complex        0.112     0.075     0.050     0.147
+        A_002__A_050 r1 complex        0.012     0.000     0.000     0.016
+
+    A histogram overlap is biased DOWNWARDS, and the bias grows with the bin
+    count: fine bins leave cells where only one direction happens to have a
+    sample, and every such cell contributes zero. At 60 bins and n = 80 the
+    fixed grid turns an overlap of ~0.016 into a reported 0.000. The "zero
+    overlap" legs in this project are mostly sparse, not disjoint.
+
+    Wan et al. give no estimator at all -- their full text contains no
+    "histogram", no "bins", no "kernel", no "density estimate". Their 0.5
+    boundary therefore cannot be compared against one bin count and called
+    settled. So report all three and let the reader see the spread:
+
+      coefficient       the 60-bin histogram, kept unchanged so that every
+                        number written down before 2026-12-24 still means
+                        what it said.
+      coefficient_kde   Gaussian KDE, Scott bandwidth, integrated on a fine
+                        grid. Nonparametric and free of bin edges, which is
+                        the specific artefact above; it still smooths, so it
+                        reads high when a distribution is genuinely ragged.
+      coefficient_gauss two normals fitted to the two samples, overlapped
+                        analytically. No binning and no smoothing choice,
+                        but it assumes Gaussianity -- which our worst legs
+                        fail (KS p = 0.03 and 0.00). The sign of its error
+                        there has not been measured: a heavy tail both
+                        reaches further towards the other distribution and
+                        inflates the fitted width, and those pull opposite
+                        ways.
+
+    None of the three is the truth. Taken together they bracket it, and when
+    they disagree by more than about a factor of two the leg is too sparse
+    for any of them to carry a decision on its own.
+
+    Units do not enter. The coefficient is dimensionless and invariant under
+    a linear rescaling of the work axis, measured: recomputing these legs in
+    kcal/mol instead of kJ/mol moves the 60-bin value by at most 0.001.
     """
     import numpy as np
     f, r = np.asarray(wf, float), np.asarray(wr, float)
@@ -298,10 +386,47 @@ def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
     hr, _ = np.histogram(r, bins=bins, density=True)
     coeff = float(np.minimum(hf, hr).sum() * (bins[1] - bins[0]))
     n_f, n_r = int((f < dg).sum()), int((r > dg).sum())
-    return {"coefficient": round(coeff, 4),
-            "fwd_below_dG": n_f, "rev_above_dG": n_r,
-            "n_fwd": len(f), "n_rev": len(r),
-            "hysteresis_kJ": round(float(f.mean() - r.mean()), 2)}
+    out = {"coefficient": round(coeff, 4),
+           "fwd_below_dG": n_f, "rev_above_dG": n_r,
+           "n_fwd": len(f), "n_rev": len(r),
+           "hysteresis_kJ": round(float(f.mean() - r.mean()), 2)}
+    out.update(_overlap_binning_free(f, r))
+    return out
+
+
+def _overlap_binning_free(f, r) -> dict:
+    """The two estimates of the same area that do not use bin edges.
+
+    Separated from overlap() so that a missing scipy degrades to the
+    histogram alone rather than losing the whole diagnostic: 09m runs on
+    hosts this repo does not control.
+    """
+    import numpy as np
+    sf, sr = float(f.std(ddof=1)), float(r.std(ddof=1))
+    if not (sf > 0 and sr > 0) or len(f) < 3 or len(r) < 3:
+        return {"coefficient_kde": None, "coefficient_gauss": None}
+    mf, mr = float(f.mean()), float(r.mean())
+    # A grid wide enough that both densities have decayed at both ends, and
+    # fine enough that the trapezoid rule is not itself the error.
+    lo = min(mf - 6 * sf, mr - 6 * sr)
+    hi = max(mf + 6 * sf, mr + 6 * sr)
+    x = np.linspace(lo, hi, 20001)
+    # numpy 2 renamed trapz to trapezoid and later removed the old name; the
+    # cluster and the desktop are not guaranteed to be on the same side of it.
+    trapz = getattr(np, "trapezoid", None) or np.trapz
+    try:
+        from scipy.stats import gaussian_kde, norm
+    except Exception:                                         # pragma: no cover
+        return {"coefficient_kde": None, "coefficient_gauss": None}
+    try:
+        kde = float(trapz(np.minimum(gaussian_kde(f)(x),
+                                     gaussian_kde(r)(x)), x))
+    except Exception:                                         # pragma: no cover
+        kde = None
+    gauss = float(trapz(np.minimum(norm.pdf(x, mf, sf),
+                                   norm.pdf(x, mr, sr)), x))
+    return {"coefficient_kde": None if kde is None else round(kde, 4),
+            "coefficient_gauss": round(gauss, 4)}
 
 
 def discard_scan(legdir: Path, ks: tuple[int, ...] = (0, 10, 20, 40)
