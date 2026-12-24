@@ -187,6 +187,20 @@ clients will use 0"
 export CUDA_VISIBLE_DEVICES=0
 cleanup() {
     echo quit | nvidia-cuda-mps-control 2>/dev/null || true
+    # Keep the MPS SERVER's log before the directory goes. The CUDA error
+    # GROMACS prints is the client's view of a fault; this is the server's,
+    # and it is the only place a client crash is recorded from the other side.
+    # Three tier-B runs died with CUDA 700/717 and all three had their server
+    # log deleted on this line, which is why fourteen isolated reruns could
+    # clear every suspect and still leave the fault unexplained (notes/07
+    # sections 5q-5v). Decided as B5 on 2026-12-24. Copying costs a few kB and
+    # changes no simulation parameter; the rm stays so /tmp does not fill.
+    if [ -d "$CUDA_MPS_LOG_DIRECTORY" ]; then
+        keep="${ROOT}/logs/mps/${SLURM_JOB_ID:-nojob}_${SLURM_ARRAY_TASK_ID:-0}"
+        mkdir -p "$keep" \
+            && cp -a "$CUDA_MPS_LOG_DIRECTORY/." "$keep/" 2>/dev/null \
+            && echo "    MPS server log kept at $keep"
+    fi
     rm -rf "$MPS_ROOT"
 }
 trap cleanup EXIT
