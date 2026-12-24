@@ -272,7 +272,7 @@ def write_co_ion_restraint(work: Path) -> None:
 
 def setup_leg(edge: dict, ff: str, leg: str, force: bool,
               box_d: float | None = None, coion_restraint: bool = False,
-              replicate: int = 1, minimise_end_states: bool = False,
+              replicate: int = 1, minimise_end_states: bool = True,
               place_site_water: str | None = None) -> Path:
     edge_id = edge["edge_id"]
     a, b = edge["species_A"], edge["species_B"]
@@ -458,6 +458,35 @@ def minimise_state_b(work: Path, leg: str) -> None:
           f"-> em1.gro (eq1 will start from this, not em.gro)")
 
 
+def add_state_b_em(edge_id: str, ff: str, replicate: int, leg: str) -> None:
+    """Add em1.gro to a setup that already exists, without rebuilding it.
+
+    Only safe before equilibration starts.  09b puts the name of the structure
+    eq1 began from into eq1.params.json, and a run that acquires an em1.gro
+    after the fact no longer matches it, so the equilibration is discarded and
+    repeated.  That is the correct behaviour -- the old structure really is the
+    wrong one -- but it is not what anyone wants applied to a run in flight, so
+    this refuses rather than deciding for them.
+    """
+    work = RUN_ROOT / edge_id / ff / f"r{replicate}" / leg
+    if not work.is_dir():
+        print(f"  [{leg}] no directory at {work} -- nothing to add to")
+        return
+    if not (work / "em.gro").exists():
+        print(f"  [{leg}] no em.gro -- this setup never finished; rebuild it")
+        return
+    if (work / "em1.gro").exists():
+        print(f"  [{leg}] em1.gro already there, leaving it")
+        return
+    started = sorted(p.name for p in work.glob("eq*.params.json"))
+    if started:
+        print(f"  [{leg}] REFUSED: equilibration has started ({', '.join(started)}). "
+              f"Adding em1.gro now would discard it. Let the run finish, or "
+              f"rebuild the directory with --force.")
+        return
+    minimise_state_b(work, leg)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge", required=True)
@@ -480,15 +509,30 @@ def main() -> None:
                     help="solvent buffer in nm passed to editconf -d; default "
                          "1.0 complex / 1.2 water, widened to 1.3 / 1.4 for "
                          "charge bridges (see 09e_check_finite_size.py)")
-    ap.add_argument("--minimise-end-states", action="store_true",
-                    help="minimise state B as well as state A, writing em1.gro "
-                         "beside em.gro for 09b to start eq1 from. OFF by "
-                         "default: this changes the starting structure of every "
-                         "lambda=1 equilibration, so turning it on makes a run "
-                         "incomparable with the 11 already finished. It is here "
-                         "to be measured, not yet to be adopted. Without it the "
-                         "default minimisation runs free-energy = no and relaxes "
-                         "state A only, which kills the A_033 edges outright.")
+    ap.add_argument("--no-minimise-end-states", action="store_false",
+                    dest="minimise_end_states",
+                    help="do NOT minimise state B; write only em.gro, as every "
+                         "run before 2026-12-24 did. ON by default since then. "
+                         "The default minimisation runs free-energy = no, so "
+                         "GROMACS evaluates state A alone and the atoms that are "
+                         "dummies in A contribute nothing to the energy or the "
+                         "force wherever they sit: state A's Fmax cannot see a "
+                         "state-B clash, and more state-A minimisation cannot "
+                         "remove one. Measured: the edge that dies and an edge "
+                         "that runs fine come out of it at Fmax 472.36 and "
+                         "472.58. Use this only to reproduce an old run.")
+    ap.add_argument("--add-state-b-em", action="store_true",
+                    help="do not build anything: for a directory that already "
+                         "exists, run the state-B minimisation and add em1.gro "
+                         "beside the em.gro that is already there, which is left "
+                         "untouched bit for bit. This is how a setup built "
+                         "before 2026-12-24 is brought up to the current default "
+                         "without --force, which would rebuild the box and "
+                         "re-place every water and ion, giving a different "
+                         "system. REFUSES a directory whose equilibration has "
+                         "already started: 09b records which structure eq1 began "
+                         "from, so acquiring an em1.gro mid-run correctly "
+                         "discards that equilibration.")
     ap.add_argument("--place-site-water", default=None, metavar="SITE",
                     help="put one water into a named conserved site (C1) by "
                          "moving a bulk water there, after solvate and before "
@@ -511,6 +555,12 @@ def main() -> None:
 
     print(f"edge {args.edge} [{args.ff}]  qA={edge['qA']} qB={edge['qB']}  "
           f"charge_bridge={edge['is_charge_bridge']}")
+
+    if args.add_state_b_em:
+        for leg in legs:
+            add_state_b_em(args.edge, args.ff, args.replicate, leg)
+        return
+
     for leg in legs:
         setup_leg(edge, args.ff, leg, args.force, args.box_d,
                   args.coion_restraint, replicate=args.replicate,
