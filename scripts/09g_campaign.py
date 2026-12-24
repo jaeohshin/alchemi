@@ -59,7 +59,10 @@ PY = Path(sys.executable)
 REFUSED_BEFORE_WORK = 3
 
 FFS = ("gaff2", "openff230")
-N_REPLICATES = 3
+# Five since 2026-12-24 (configs/work_split.json: the desktop owns replicate 1,
+# the /gpfs pool 2-5). It stayed at 3 here for some hours after the decision,
+# so a worker started without --replicates would have stopped at three.
+N_REPLICATES = 5
 TIER_ORDER = {"A_standard": 0, "B_extended": 1, "C_heavy": 2}
 
 
@@ -465,8 +468,12 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
         with logfile.open("a") as log:
             log.write(f"\n===== {now()} on {opts.site} "
                       f"(attempt {job['failures'] + 1}) =====\n")
-            setup_args = (["--minimise-end-states"]
-                          if opts.minimise_end_states else [])
+            # State-B minimisation is 09a's default since 2026-12-24 and its
+            # --minimise-end-states flag is gone, so there is nothing to pass:
+            # sending it would make 09a exit on an unknown argument. The
+            # option is still accepted here so that an old command line or
+            # ALCHEMI_CAMPAIGN_ARGS does not fail, and it changes nothing.
+            setup_args = []
             if opts.place_site_water:
                 setup_args += ["--place-site-water", opts.place_site_water]
             rc = step("09a_setup_pmx_edge.py", common + setup_args, log)
