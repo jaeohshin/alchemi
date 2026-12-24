@@ -2164,3 +2164,152 @@ inherit from their numbers may not transfer at full size. This is measurable on
 our own data — the opposite-direction fraction across finished edges — and should
 be measured before the consensus is relied on in the submission. Not a blocker;
 an unverified inheritance.
+
+---
+
+## 6d. What the literature says about our zero-overlap legs (2026-12-24)
+
+Three literature searches, run because the user asked whether this is a problem
+others have already met. It is, and the answer changes our plan.
+
+### The number that reframes everything
+
+Jarzynski, PRE 73, 046105 (2006), §III: the number of realizations needed for
+convergence grows **exponentially in the dissipated work**, N_c^F ~ exp(βW̄_d^R).
+At our median complex-leg dissipation of 32 kJ/mol, βW ≈ 12.9, so N ≈ 4×10^5
+transitions. At our worst, 87 kJ/mol, N ≈ 10^15. We run 80.
+
+**Scope limit, stated because it matters:** that law is derived for the
+exponential average (Jarzynski/EXP), *not* for BAR. Jarzynski says in the same
+section that deriving the analogue for BAR "would be useful" — and no later
+paper supplies it. Shirts & Pande, JCP 122, 144107 (2005), show BAR extracts far
+more from fast, far-from-equilibrium work than EXP can. So the 10^5 figure is
+**not** our requirement; it is the scale of the problem BAR is being asked to
+beat, and by how much is an open question in the field. The nearest published
+substitutes are overlap-indexed, not dissipation-indexed: Hahn & Then's
+N ≳ 1/overlap-area ("may be one or more orders of magnitude larger"), and
+Reinhardt & Grubmüller's inverse power law n = b·Ω^(−a).
+
+### Our 50→200 ps null result was a published result
+
+We spent 2.42× wall time re-deriving it. Three independent scans:
+- Goette & Grubmüller, JCC 30, 447 (2009): τ scanned at 1, 5, 10, 25, 50, 80,
+  100, 128, 160, 200 ps; all NEQ estimators converge **above ~80 ps**.
+- Aldeghi, Gapsys & de Groot, ACS Cent Sci 4, 1708 (2018): **no accuracy benefit
+  beyond 80 ps**.
+- Wan, Bhati & Coveney, JCTC 19, 7846 (2023), 58 BACE pairs, 50 ps → 2 ns:
+  MUE/RMSE flat at 0.83/1.09, 0.86/1.12, 0.85/1.08, 0.85/1.11, 0.84/1.09,
+  0.87/1.12 kcal/mol.
+
+And the decisive one for us: Wan's BACE_scaff went 250 ps → 2 ns, an 8×
+lengthening. ΔG improved (MUE 3.03 → 2.01 kcal/mol) but **"the overlap between
+the two distributions does not manifest a significant increase"**. JNK1's overlap
+coefficient spanned 0.03–0.94 at 250 ps and 0.01–0.96 at 2 ns: unchanged.
+
+**Longer switches do not restore overlap.** That is published, measured, and it
+is what we saw.
+
+### What does restore overlap: splitting the path
+
+Wu & Kofke, JCP 123, 084109 (2005): "Stages should always be constructed such
+that work is performed only into a system that has a phase-space subset relation
+with the starting system. Thus **multiple stages are required** if the systems of
+interest are not such that one forms a phase-space subset with the other."
+Pohorille, Jarzynski & Chipot, JPCB 114, 10235 (2010): "**stratifying the
+reaction pathway**... offer significant gains." Goette & Grubmüller's own remedy
+for their larger perturbations was a 3-step chain (charges off / vdW / charges
+on), which halved the cost at equal accuracy. Schöller et al. 2023 tested three
+λ schedules and found **"None of the protocols tested consistently improved the
+results"** — what worked was changing the *path*, a hybrid-charge intermediate.
+
+For ligand pairs rather than charge states, the equivalent is inserting an
+intermediate ligand: PairMap (Furui 2025) reports MAE 0.93 vs 1.70 kcal/mol
+against conventional intermediate insertion on nine hard Wang-set compounds.
+
+### Three things we have been doing that the literature does not support
+
+1. **Our crossing count has no published basis.** No paper counts crossings or
+   sets a crossing threshold; this appears to be a genuine gap. The published
+   diagnostics are overlap-based: Wu & Kofke's relative entropies, Klimovich,
+   Shirts & Mobley's overlap-matrix rule (below **0.03** is "a caution sign"),
+   Wang, Mei & Ryde's Π > 0.5. We should report a published measure alongside
+   our own, not instead of our own.
+2. **Our 09m calibration table is optimistic, by construction.** It drew
+   Crooks-consistent **Gaussian** work values, and found BAR's stated error
+   conservative at high dissipation. Klimovich et al. say the opposite for real
+   systems: at low overlap "FEP-based methods tend to **underestimate the
+   variance**... the free energy estimate itself will likely be substantially
+   incorrect, perhaps by far more than the estimated variance." The difference is
+   Gaussianity, which is exactly what our worst legs do not have. **The
+   calibration does not bound the real case and must stop being quoted as if it
+   does.** Reinhardt & Grubmüller, PRE 104, 054133 (2021) put it generally:
+   "BAR and VI are suboptimal and **established uncertainty estimates are
+   inaccurate**", with BAR remaining suboptimal even at n > 1000 when Ω < 10^-3.
+3. **Dissipation is the wrong target.** Beyer et al. (arXiv 2026) reduce
+   Jarzynski MSE by >10× with optimal intermediates while noting those
+   intermediates "need not dissipate less work", and that "minimizing dissipation
+   does not guarantee faster convergence". W_diss is a proxy. Overlap is closer
+   to the objective; the objective itself is the error on ΔΔG.
+
+### One thing we do that the literature does support
+
+09m's drift test — comparing work values against position in the trajectory — has
+a published analogue. Schöller et al., JPCB 126, 2798 (2022) analyse work values
+"in a quasi-time-series-like manner" to detect poor convergence, and add PCA to
+catch conformational differences between end states. Caveat from Klimovich et
+al.: such plots "will not discriminate between discrepancies caused by
+unequilibrated data and those caused by an unconverged free energy estimate."
+
+### Where the field has no answer
+
+- **Equilibrium end-state length.** Aldeghi 2018, 134 mutations, 1–10 ns scanned:
+  "Surprisingly, on average, we did not see a strong association between the
+  length of the equilibrium trajectories and the accuracy or precision." Wan 2023:
+  10 ns rule of thumb, changes plateau past 5 ns, and explicitly contradicts
+  Aldeghi. Same estimator family, same decade, opposite conclusions, unreconciled.
+  **We should not spend on a question the field has not settled.**
+- **Switch length recommendation.** 50 ps (pmx), 80 ps (Aldeghi), 250 ps (Wan).
+  Wan calls the state of guidance "a rather bewildering set of differing if not
+  wholly inconsistent recommendations."
+- **Transitions needed as a function of dissipation, for BAR.** Unsolved, named
+  as such by Jarzynski and not since supplied.
+
+### Where the field does agree, across independent groups
+
+**Replicate count is the dominant lever**, ahead of trajectory length:
+- Wan 2023: going from 1 to 2 replicas moves ΔG by **0.38 kcal/mol** on average
+  (0.07 JNK1 → 1.31 BACE_scaff); 5→6 moves it 0.19. Two independent NEQ
+  calculations of one system "can vary by up to 10 kcal/mol".
+- Vassaux et al., JCTC 2021: without ensemble averaging the prediction is **5×
+  more uncertain**.
+- Pushkaran et al. 2025, an independent group: 25 × 10 ns reproduced 25 × 100 ns;
+  "reproducibility and accuracy depend more on the number of replicas than on the
+  simulation length."
+- Aldeghi 2018 reaches it by another route: √N scaling of repeats beats tuning
+  the other three knobs. Their variance split: about **half** the reproducibility
+  RMSD comes from the non-equilibrium part, so "it is reasonable to invest
+  approximately equal computation effort in the equilibrium and non-equilibrium
+  parts."
+
+**Transition count has a knee near 100.** Aldeghi: "precision and accuracy
+improved quickly from 10 to 100 nonequilibrium trajectories, after which further
+improvements came at a higher cost." Wan uses 100. We use 80.
+
+### Consequences for our plan
+
+1. `equil_ns` stays at 6. The field is divided; spending there buys a contested
+   benefit. **A1 should close as "no change", on the literature, not on our own
+   single-arm tests.**
+2. Replicates 3 → 5 is the best-supported reallocation available to us.
+3. Transitions 80 → 100 puts us at the knee both scans identify.
+4. Switch length: leave at 50 ps **pending a crash-rate measurement**. Wan's only
+   non-flat metric was crashed runs: **0.8 / 1.8 / 5.5 %** at 250 / 100 / 50 ps,
+   up to 20.5 % in some systems. Our own crashes traced to the state-B
+   minimisation bug, fixed 2026-12-24 (commit c0139b3). Measure the rate after
+   the fix before paying 2× for switches.
+5. The 18 zero-overlap legs are **not a resource-allocation problem**. Lengthening
+   does not restore overlap; splitting the path does. The charge bridges have a
+   named, published remedy (3-step decharge / vdW / recharge). This is a campaign
+   design question, not a parameter.
+6. Report a published overlap measure, not only our crossing count, and stop
+   quoting the Gaussian calibration as a bound.
