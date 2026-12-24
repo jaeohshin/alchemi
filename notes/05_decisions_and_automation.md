@@ -632,9 +632,8 @@ edges five times while others have never run has no ranking at all.*
 
 **Detail.**
 
-- **Order of work.** Every site works on the same step; a step is shared out
-  between the desktop and the clusters by explicit lists of edges, so that no
-  run is made twice.
+- **Order of work.** Every site works on the same step and takes its runs
+  from one shared list (below), so that no run is made twice.
   1. The whole network once in **gaff2** (108 runs). From here on there is a
      complete ranking and every cycle closes in one force field.
   2. The whole network once in **openff230** (108 runs).
@@ -644,6 +643,37 @@ edges five times while others have never run has no ranking at all.*
      then by the size of the run's own error. No thresholds on the last two —
      they are a ranking, and the budget decides how far down it goes.
   4. With what budget is left, a second replicate for every remaining edge.
+
+  **After steps 1 and 2 the work stops** (user decision, 2026-12-24): the
+  user looks at the complete first pass before any edge is repeated. Nothing
+  submits step 3 by itself; `configs/dispatch.json` lists replicate 1 only.
+- **How the three sites share the list** (user decision, 2026-12-24).
+  - *One record of who has taken which run*, in `outputs/claims/` on /gpfs
+    (`09v_claims.py`). ada and syntax mount /gpfs; the desktop asks over ssh.
+    Taking a run is a `mkdir`, so two sites asking at once cannot both get
+    it — measured: 300 runs asked for by both clusters at the same instant,
+    300 taken once, none twice. A site that cannot reach the record does not
+    start a run.
+  - *A cluster job is not given a run when it is submitted.* It takes the
+    first free one when it starts (`09h_ada_edge.sbatch next`), so a job
+    waiting days in ada's queue holds nothing while it waits. The desktop
+    takes the heaviest edges first and the clusters the lightest, so they
+    work towards each other; the desktop's 4090 loses least on the long edges
+    (an A40 is 1.52× slower on the heaviest tier, 1.34× on the lightest).
+  - *Jobs are submitted by `09w_dispatch.py`*, run on the desktop by cron
+    every 15 minutes. Limits, from `configs/dispatch.json`: on **ada at most
+    2** of this project's jobs, running and waiting together; on **syntax 8
+    minus every job the user has there**, of any project — the user's limit
+    is 8 GPUs and this project takes what their own work leaves free. (This
+    replaces the earlier rule of at most 6 for this project.)
+  - *A run whose holder is gone is given back* only when the SLURM job is
+    no longer in the queue **and** sacct says it ended, or the desktop
+    process has died. Until then it waits: a run that waits costs time, a
+    run given back too early costs a duplicate.
+  - *It stops by itself* on a site whose last 3 attempted runs all failed,
+    and says so in the status. It never cancels a job or stops a worker.
+  - *Once a day*, after 05:00, the status files are committed and pushed to
+    GitHub, so the state can be read from anywhere.
 - **What one pass can and cannot tell.** It can show a cycle that does not
   close, a low overlap, a disagreement between force fields, a large error
   bar. It cannot show replicate-to-replicate movement, which needs two runs.

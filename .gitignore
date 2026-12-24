@@ -61,3 +61,7 @@ outputs/pmx_runs/**
 !outputs/pmx_runs/**/results.txt
 !outputs/pmx_runs/**/calibration.json
 !outputs/pmx_runs/**/edge_replicates.json
+
+# The shared record of who has taken which run (09v). It lives on /gpfs and
+# changes with every run; it is state, not source.
+outputs/claims/

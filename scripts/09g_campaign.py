@@ -27,6 +27,12 @@ what the error was, and which site holds the lock.
     .local/alchemi_env/bin/python scripts/09g_campaign.py --list
     .local/alchemi_env/bin/python scripts/09g_campaign.py --status
 
+ACROSS SITES (since 2026-12-24). The lock below works on one filesystem. What
+keeps the desktop, ada and syntax off each other's runs is 09v_claims.py: one
+record on /gpfs of who has taken which run, which every worker asks before it
+starts and writes to when it finishes. It is on unless --no-claims is given.
+A worker that cannot reach the record does not start a run.
+
 Ordering is replicate-major: every edge at replicate 1 before any edge gets a
 replicate 2. A complete network at n=1 closes all 54 cycles and can be
 submitted; a third of the network at n=3 cannot. Within a replicate, cheap
@@ -37,6 +43,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -57,6 +64,18 @@ PY = Path(sys.executable)
 
 # Must match 09b's own constant: an edge that refused before doing any work.
 REFUSED_BEFORE_WORK = 3
+
+
+def _load(name: str, path: Path):
+    """Import a script whose file name starts with a digit."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# The record of who has taken which run, shared by all three sites.
+CLAIMS = _load("claims09v", SCRIPTS / "09v_claims.py")
 
 FFS = ("gaff2", "openff230")
 # Five since 2026-12-24 (configs/work_split.json: the desktop owns replicate 1,
@@ -311,7 +330,23 @@ def queue(rows: list[dict], state: dict, max_failures: int,
           steal_after_h: float, ff_filter: str | None,
           reps: tuple[int, ...], only: set[str] | None = None,
           shard: tuple[int, int] | None = None,
-          site: str | None = None) -> list[dict]:
+          site: str | None = None,
+          claimed: dict | None = None,
+          ff_major: bool = False,
+          reverse: bool = False) -> list[dict]:
+    """The runs this worker could take now, in the order it would take them.
+
+    claimed is the shared record (09v): a run somebody else has taken or
+    finished is left out, and a run this very site holds already -- a requeued
+    SLURM job, a restarted desktop worker -- is put first, so that a worker
+    returns to what it left before it starts anything new.
+
+    ff_major puts the whole of one force field before the other (the order
+    decided on 2026-12-24: the network once in gaff2, then once in openff230).
+    reverse takes the heaviest tier first; the desktop uses it, because its
+    4090 loses least on the long edges, and so it and the clusters work
+    towards each other from the two ends of the list.
+    """
     out = []
     for rep in reps:
         batch = []
@@ -330,14 +365,24 @@ def queue(rows: list[dict], state: dict, max_failures: int,
                 att = state["attempts"].get(key, {})
                 if att.get("failures", 0) >= max_failures:
                     continue
+                cl = (claimed or {}).get(key)
+                if cl and (cl.get("state") == "done" or cl.get("site") != site):
+                    continue
                 lk, owner = lock_state(edge, ff, rep, steal_after_h, site)
                 if lk == "held":
                     continue
                 batch.append({"edge": edge, "ff": ff, "replicate": rep,
                               "tier": tier, "key": key,
                               "failures": att.get("failures", 0),
-                              "lock": lk})
+                              "lock": lk, "mine": bool(cl)})
         batch.sort(key=lambda j: (TIER_ORDER.get(j["tier"], 9), j["edge"], j["ff"]))
+        if reverse:
+            batch.reverse()
+        # list.sort is stable, so each of these keeps the order made above
+        # inside the groups it forms.
+        if ff_major:
+            batch.sort(key=lambda j: FFS.index(j["ff"]))
+        batch.sort(key=lambda j: not j["mine"])
         out += batch
     return out
 
@@ -451,11 +496,56 @@ def stop_child(grace: float = 120.0) -> None:
             pass
 
 
-def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
+def settle_claim(claims, key: str, site: str, finished: bool) -> None:
+    """Record a finished run, or give an unfinished one back.
+
+    Neither may stop the worker. If the record cannot be reached, a finished
+    run on the desktop is recorded later by 09w, which looks at the results on
+    disk; an unfinished one is given back by 09w when it finds the process
+    gone. On a cluster the record is a local directory and this cannot fail
+    that way.
+    """
+    for attempt in range(3):
+        try:
+            if finished:
+                claims.done(key, site)
+            else:
+                claims.release(key, site)
+            return
+        except CLAIMS.Unreachable as e:
+            print(f"  {key}: the shared record could not be reached ({e})",
+                  flush=True)
+            time.sleep(30)
+    print(f"  {key}: left for 09w_dispatch.py to put right", flush=True)
+
+
+def run_one(job: dict, state: dict, opts: argparse.Namespace,
+            claims=None) -> bool | None:
+    """Run one job. True finished, False failed, None not started at all.
+
+    None matters to the caller: a run that somebody else holds was not an
+    attempt, and must not use up --limit.
+    """
     edge, ff, rep = job["edge"], job["ff"], job["replicate"]
     if not take_lock(edge, ff, rep, opts.site, opts.steal_after):
         print(f"  {job['key']}: locked by another worker, skipping")
-        return False
+        return None
+    if claims is not None:
+        try:
+            mine, who = claims.take(job["key"], opts.site)
+        except CLAIMS.Unreachable as e:
+            drop_lock(edge, ff, rep)
+            print(f"  {job['key']}: the shared record on /gpfs could not be "
+                  f"reached ({e}). Not starting: not knowing is not the same "
+                  f"as free. Trying again in 5 minutes.", flush=True)
+            time.sleep(300)
+            return None
+        if not mine:
+            drop_lock(edge, ff, rep)
+            what = "finished" if who.get("state") == "done" else "taken"
+            print(f"  {job['key']}: {what} by {who.get('site')}, skipping",
+                  flush=True)
+            return None
 
     logdir = ROOT / "logs" / "campaign"
     logdir.mkdir(parents=True, exist_ok=True)
@@ -497,9 +587,17 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
         stop_child()
         print(f"  {job['key']}: stopped; it resumes from its checkpoint",
               flush=True)
+        # The claim is kept on purpose. This site has the partial run on its
+        # disk, so it is the one that should finish it: a requeued job or a
+        # restarted worker asks for its own claims first. If it never comes
+        # back, 09w finds the job or the process gone and gives the run back.
         raise
     finally:
         drop_lock(edge, ff, rep)
+
+    if claims is not None:
+        settle_claim(claims, job["key"], opts.site,
+                     finished=(rc == 0 and is_done(edge, ff, rep)))
 
     mins = (time.time() - t0) / 60
     att = state["attempts"].setdefault(job["key"], {"failures": 0})
@@ -575,6 +673,18 @@ def main() -> None:
                          "separate, so the directory locks cannot see across "
                          "sites. Ownership is by hash of the run key, so it is "
                          "the same on every machine and across restarts.")
+    ap.add_argument("--no-claims", action="store_true",
+                    help="do not ask or write the shared record of who has "
+                         "taken which run (09v). Only for a run that is not "
+                         "part of the shared list, such as a protocol test.")
+    ap.add_argument("--ff-major", action="store_true",
+                    help="take every run of the first force field before any "
+                         "of the second, instead of edge by edge")
+    ap.add_argument("--reverse", action="store_true",
+                    help="take the heaviest tier first")
+    ap.add_argument("--take-for-hours", type=float, metavar="H",
+                    help="start no new run once this worker has been going "
+                         "for H hours. A run already started is finished.")
     ap.add_argument("--site", default=os.environ.get("ALCHEMI_SITE")
                     or socket.gethostname())
     ap.add_argument("--keep-raw", action="store_true",
@@ -652,8 +762,27 @@ def main() -> None:
         print(f"{verb} {human(total)}")
         return
 
+    claims, claimed = None, {}
+    if not opts.no_claims:
+        claims = CLAIMS.Claims()
+        while True:
+            try:
+                claimed = claims.listing()["claims"]
+                break
+            except CLAIMS.Unreachable as e:
+                if not opts.run:
+                    print(f"!! the shared record on /gpfs could not be reached "
+                          f"({e}). What follows is this disk's view only: a "
+                          f"run shown as queued may be taken or finished "
+                          f"elsewhere.\n", flush=True)
+                    break
+                print(f"the shared record on /gpfs could not be reached ({e}); "
+                      f"nothing is started without it. Trying again in 5 "
+                      f"minutes.", flush=True)
+                time.sleep(300)
+
     q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
-              only, shard, opts.site)
+              only, shard, opts.site, claimed, opts.ff_major, opts.reverse)
 
     # Said once, before any of --status, --list or --run report anything, so
     # that the command used to ask "what would I take" shows it too.
@@ -677,6 +806,17 @@ def main() -> None:
         print(f"site {opts.site}"
               + (f"  shard {shard[0]}/{shard[1]}" if shard else ""))
         print(f"done      {done}/{total}")
+        if claims is not None:
+            keys = {f"{r['edge_id']}:{ff}:r{rep}"
+                    for r in scope for ff in ffs for rep in reps}
+            fin = sum(1 for k in keys if claimed.get(k, {}).get("state") == "done")
+            away = sorted(k for k in keys
+                          if claimed.get(k, {}).get("state") == "held"
+                          and claimed[k].get("site") != opts.site)
+            print(f"all sites {fin}/{total} finished, {len(away)} taken elsewhere")
+            for k in away:
+                print(f"    {k}  ({claimed[k].get('site')}, "
+                      f"since {claimed[k].get('taken')})")
         print(f"queued    {len(q)}")
         print(f"running   {len(held)}")
         for k, owner in held:
@@ -700,14 +840,36 @@ def main() -> None:
           + (f" shard {shard[0]}/{shard[1]}" if shard else "")
           + f": {len(q)} run(s) queued", flush=True)
     taken = 0
+    started, listed = time.time(), time.time()
     try:
         for job in q:
             if opts.limit and taken >= opts.limit:
                 print(f"--limit {opts.limit} reached")
                 break
+            if (opts.take_for_hours is not None
+                    and (time.time() - started) / 3600 >= opts.take_for_hours):
+                print(f"--take-for-hours {opts.take_for_hours:g} reached; "
+                      f"starting nothing more")
+                break
             if is_done(job["edge"], job["ff"], job["replicate"]):
-                continue          # finished by the other site while we worked
-            run_one(job, state, opts)
+                continue          # finished here while we worked
+            if claims is not None:
+                # The queue was built when this worker started, which can be
+                # days ago. Read the record again, at most every two minutes,
+                # so that runs the other sites have taken since are passed
+                # over without asking about each one.
+                if time.time() - listed > 120:
+                    try:
+                        claimed = claims.listing()["claims"]
+                        listed = time.time()
+                    except CLAIMS.Unreachable:
+                        pass      # run_one asks again, and waits if it must
+                cl = claimed.get(job["key"])
+                if cl and (cl.get("state") == "done"
+                           or cl.get("site") != opts.site):
+                    continue
+            if run_one(job, state, opts, claims) is None:
+                continue          # not started: somebody else has it
             taken += 1
     except KeyboardInterrupt as e:
         print(f"\ncampaign stopped ({e}) after {taken} run(s); the in-flight "

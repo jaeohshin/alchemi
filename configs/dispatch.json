@@ -1,0 +1,57 @@
+{
+  "_comment": [
+    "What scripts/09w_dispatch.py is allowed to do, decided by the user on",
+    "2026-12-24. It runs on the desktop every 15 minutes, looks at the shared",
+    "record of who has taken which run (09v, on /gpfs) and at both cluster",
+    "queues, and submits jobs that take the next free run when they start.",
+    "",
+    "replicates: which replicates are in the shared list. [1] means the whole",
+    "network once in each force field and then stop: the user wants to look at",
+    "that result before any edge is repeated. Add 2..5 only on their word.",
+    "",
+    "desktop.enabled false: no new worker is started here, and the runs the",
+    "desktop had taken are given back so a cluster can take them. A worker",
+    "that is already running is NOT stopped by this file.",
+    "",
+    "ada.max_jobs 2, count 'this project': at most two of this project's jobs",
+    "on ada, running and waiting together.",
+    "syntax.max_jobs 8, count 'all my jobs': the user's limit on syntax is 8",
+    "GPUs for everything. The number submitted is 8 minus every job the user",
+    "has there, of any project, running or waiting -- so this project fills",
+    "what is free and never queues behind the user's own work.",
+    "",
+    "take_hours: a job starts no new run after this many hours; the run it is",
+    "in is finished. time is the SLURM limit and must leave room for the",
+    "longest run after take_hours (about 10 h on an A40, 7 h on ada).",
+    "",
+    "stop_after_failures: if the last this-many runs a site attempted all",
+    "failed, nothing more is submitted there until somebody has looked.",
+    "daily_push_hour: local hour after which, once a day, the status files",
+    "are committed and pushed to GitHub and to /gpfs."
+  ],
+  "replicates": [1],
+  "gpfs_root": "/gpfs/jaeohshin/work/alchemi",
+  "sites": {
+    "desktop": {
+      "enabled": true,
+      "worker_args": ["--ff-major", "--reverse"],
+      "run_args": ["--ntomp", "2", "--reserve-cores", "4"]
+    },
+    "ada": {
+      "enabled": true,
+      "max_jobs": 2,
+      "count": "this project",
+      "sbatch": ["--time=36:00:00"],
+      "take_hours": 24
+    },
+    "syntax": {
+      "enabled": true,
+      "max_jobs": 8,
+      "count": "all my jobs",
+      "sbatch": ["--partition=a40", "--gres=gpu:1", "--time=24:00:00"],
+      "take_hours": 12
+    }
+  },
+  "stop_after_failures": 3,
+  "daily_push_hour": 5
+}

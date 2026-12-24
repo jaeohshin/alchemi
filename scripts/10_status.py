@@ -602,6 +602,35 @@ def where_table(st: dict, cfg: dict) -> list[str]:
     return L
 
 
+def dispatch_lines() -> list[str]:
+    """What 09w_dispatch.py found on its last pass, if it has ever run.
+
+    The table above counts results that are on this disk. This is the shared
+    record on /gpfs, which also knows what a cluster has finished and not yet
+    sent home, and what each site has taken and is working on.
+    """
+    snap = read_json(ROOT / "outputs" / "status" / "dispatch.json")
+    if not snap:
+        return []
+    reps = ", ".join(str(r) for r in snap.get("replicates", []))
+    by = ", ".join(f"{k} {v}" for k, v in sorted(snap.get("finished_by", {}).items()))
+    L = [f"**Shared list** (replicate {reps} of every edge, gaff2 first and "
+         f"then openff230): **{snap.get('finished', 0)} / {snap.get('planned', 0)} "
+         f"finished**" + (f" ({by})" if by else "")
+         + f", {snap.get('taken', 0)} being run, {snap.get('free', 0)} not yet "
+         f"taken. Jobs are submitted automatically; last pass "
+         f"{str(snap.get('time', '?'))[:16].replace('T', ' ')}."]
+    for name, info in (snap.get("sites") or {}).items():
+        if info.get("stopped_because"):
+            L.append(f"- **{name} is stopped and needs a look:** "
+                     f"{info['stopped_because']}.")
+        elif info.get("enabled") is False:
+            L.append(f"- {name} is switched off in `configs/dispatch.json`.")
+        elif info.get("queue") == "no answer":
+            L.append(f"- {name}: its queue could not be read on the last pass.")
+    return L + [""]
+
+
 def render_readme(plan: list[dict], st: dict, cfg: dict) -> str:
     n_done, total = len(st["done"]), st["total"]
     res = st["results"].values()
@@ -619,6 +648,7 @@ def render_readme(plan: list[dict], st: dict, cfg: dict) -> str:
          f"edge and force field, run under the plan's current settings.", ""]
     L += pace_lines(st, cfg) + [""]
     L += where_table(st, cfg) + [""]
+    L += dispatch_lines()
     L += ["**What the finished runs say** (rules: "
           "`notes/05_decisions_and_automation.md` §11)", "",
           f"- Edge × force field with a result: **{len(st['results'])}** of "

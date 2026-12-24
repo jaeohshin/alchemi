@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# NOT IN USE since 2026-12-24. The rule it enforced (this project takes at most
+# 6 of the user's 8 GPUs on syntax) was replaced by the user: the limit is now
+# 8 for all of the user's jobs together, and scripts/09w_dispatch.py submits
+# only into what their other jobs leave free. Kept because the held-task
+# workflow it served is how the protocol tests of December were run.
+#
 # 09u — Keep this project inside its share of the syntax GPUs, and release held
 # work only into slots the project itself freed.
 #

@@ -21,6 +21,19 @@
 #   sbatch --partition=a40 --gres=gpu:1 --array=1-5 \
 #          scripts/09h_ada_edge.sbatch jobs.txt gaff2
 #
+# WITHOUT A JOB LIST (since 2026-12-24), which is how 09w_dispatch.py submits:
+#
+#   sbatch scripts/09h_ada_edge.sbatch next [replicates] [hours]
+#
+# The job is given no edge. When it starts -- which on ada can be days after it
+# was submitted -- it asks the shared record (09v) for the first run nobody has
+# taken, takes it, and goes on taking runs until `hours` (default 12) have
+# passed. A job that names its run at submission holds that run for as long as
+# it waits in the queue; this one holds nothing until it has a GPU.
+# `replicates` (default 1, or a list such as 1,2) says which it may take. Both
+# are arguments and not environment variables because sbatch --export splits
+# its value on commas, and a list of replicates has commas in it.
+#
 # ALCHEMI_CAMPAIGN_ARGS passes arguments to 09g itself (before the --), for
 # options that change how the run is built rather than how it is run:
 #
@@ -131,16 +144,25 @@ ROOT="/gpfs/jaeohshin/work/alchemi"
 cd "$ROOT"
 mkdir -p logs
 
-LINE="$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$EDGE_FILE")"
-if [[ -z "$LINE" ]]; then
-    echo "no job on line ${SLURM_ARRAY_TASK_ID} of ${EDGE_FILE}" >&2
-    exit 2
-fi
-read -r EDGE REP _ <<< "$LINE"
-REP="${REP:-$DEFAULT_REP}"
-if ! [[ "$REP" =~ ^[0-9]+$ ]]; then
-    echo "bad replicate '${REP}' on line ${SLURM_ARRAY_TASK_ID}" >&2
-    exit 2
+TAKE_NEXT=0
+if [[ "$EDGE_FILE" == "next" ]]; then
+    TAKE_NEXT=1
+    EDGE="(the next run nobody has taken)"
+    REP="${2:-1}"
+    TAKE_HOURS="${3:-12}"
+    FF="gaff2 first, then openff230"
+else
+    LINE="$(sed -n "${SLURM_ARRAY_TASK_ID:?a job list needs --array}p" "$EDGE_FILE")"
+    if [[ -z "$LINE" ]]; then
+        echo "no job on line ${SLURM_ARRAY_TASK_ID} of ${EDGE_FILE}" >&2
+        exit 2
+    fi
+    read -r EDGE REP _ <<< "$LINE"
+    REP="${REP:-$DEFAULT_REP}"
+    if ! [[ "$REP" =~ ^[0-9]+$ ]]; then
+        echo "bad replicate '${REP}' on line ${SLURM_ARRAY_TASK_ID}" >&2
+        exit 2
+    fi
 fi
 
 NTOMP=2
@@ -215,11 +237,23 @@ trap cleanup EXIT
 # --limit 1 with --only and --replicates pins the task to the one run its array
 # index names. If that run is already finished the task exits immediately,
 # which is what makes resubmitting a whole array after a partial failure safe.
-$PY -u scripts/09g_campaign.py --run \
-    --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
-    --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
-    ${ALCHEMI_CAMPAIGN_ARGS:-} \
-    -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))" \
-    ${ALCHEMI_EXTRA_ARGS:-}
+if (( TAKE_NEXT )); then
+    # No --only and no --limit: take whatever is first in the shared list,
+    # one force field before the other, and keep taking for the hours given.
+    $PY -u scripts/09g_campaign.py --run \
+        --replicates "$REP" --ff-major \
+        --take-for-hours "$TAKE_HOURS" \
+        --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
+        ${ALCHEMI_CAMPAIGN_ARGS:-} \
+        -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))" \
+        ${ALCHEMI_EXTRA_ARGS:-}
+else
+    $PY -u scripts/09g_campaign.py --run \
+        --only "$EDGE" --ff "$FF" --replicates "$REP" --limit 1 \
+        --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
+        ${ALCHEMI_CAMPAIGN_ARGS:-} \
+        -- --par "$PAR" --ntomp "$NTOMP" --eq-ntomp "$(( CPUS / 2 ))" \
+        ${ALCHEMI_EXTRA_ARGS:-}
+fi
 
 echo "=== edge ${EDGE} [${FF}] r${REP} finished $(date -Is)"
