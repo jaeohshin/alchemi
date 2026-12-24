@@ -1856,3 +1856,43 @@ here: the requeue cost roughly five switches and the time between the reboot and
 the restart, not nine and a half hours, and **r12 should land today**. Whether
 B1 can be decided today now depends on the desktop's r3, which is in
 `water/switchAB`, not on r12.
+
+## 5x. The C1 placement's second replicate reverses the first, and the arm is wider than the one it was meant to tighten
+
+`A_018__A_035:gaff2:r12` landed at **BAR −0.774**, against r11's **+1.632 ±
+0.759**. The two with-water replicates are **2.406 kcal/mol apart** — wider
+than the no-water pair's 1.501. A placement introduced to cure a sampling
+pathology has produced an arm with *more* replicate scatter than the arm it was
+meant to fix, which is the opposite of what a fix looks like.
+
+Taking the two arms as distributions, which is the only honest form left after
+section 5r: with-water mean **+0.429** (spread 2.406), no-water mean **−1.337**
+(spread 1.501, n=2 of 3). The difference of means is **1.766 kcal/mol** against
+a pooled standard error of about **1.42**, i.e. **1.25σ** — not a difference
+this test can resolve. **The verdict still waits on r3**, the third no-water
+replicate, which is at 84/120 forward switches on the desktop.
+
+One pattern is worth recording precisely because it is too thin to claim.
+Final-frame occupancy is unchanged now that both runs are complete:
+
+```
+r11  eq0  C1: 1.62   eq1  C1: 6.49    (the water left the site in eq1)
+r12  eq0  C1: 1.38*  eq1  C1: 1.11*   (it stayed in both end states)
+```
+
+The replicate where the placement *took* (r12) gives −0.774, which sits within
+0.19 of the no-water r1's −0.586. The replicate where the water escaped eq1
+(r11) sits 2.4 kcal/mol away from it. So ddG tracks whether the water stayed
+rather than whether it was placed — a coherent reading, and one that would make
+"place the water" and "the water is there" different interventions. It rests on
+one run per branch and must not be quoted as a finding; it is written down so
+that if B1 is ever tested again, the thing to pre-register is **occupancy-
+conditioned** ddG, with `--keep-raw` so occupancy is measurable over frames
+rather than at one.
+
+Against this, r12 is not a clean run in its own right. Its water leg's reverse
+direction drifts **−25.34 kJ/mol across the run (2.63σ)** with halves differing
+by 2.9σ, and 09m's reading of that is unambiguous: *the end state was still
+relaxing; lengthen `equil_ns`, not the switches*. Its complex reverse leg also
+puts **97%** of the exponential average on one transition of 120, so CGI and
+JARZ must not be quoted for it. The number that survives is BAR, and BAR alone.
