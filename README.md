@@ -103,7 +103,21 @@ is the dominant lever**, ahead of trajectory length.
 
 ---
 
-## Running it
+## Running it elsewhere
+
+```bash
+# 1. environment (linux-64; conda/mamba)
+conda create --prefix .local/alchemi_env --file environment.lock.txt
+.local/alchemi_env/bin/pip install -r requirements-pip.txt --no-deps
+.local/alchemi_env/bin/python scripts/00c_patch_pmx_numpy2.py   # pmx for NumPy 2.x
+
+# 2. GROMACS, built for THIS host's CPU and GPU — never copied between hosts
+scripts/00b_build_gmx_2025_6.sh
+
+# 3. the dataset (everything else a run needs is already tracked here:
+#    configs/, data/prepared/, outputs/network/ and outputs/ligands_param/)
+.local/alchemi_env/bin/python scripts/00_download_data.py
+```
 
 ```bash
 set +u; ALCHEMI_QUIET=1 source scripts/00f_env.sh   # required: system python3 cannot import pmx

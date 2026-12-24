@@ -1,0 +1,18 @@
+# The one package installed with pip rather than conda. Everything else is in
+# environment.lock.txt.
+#
+# pmx is PINNED, on every machine this project runs on, to deGrootLab/pmx
+# develop at 60e98f707 (2026-11-13). The pin is not cosmetic: commit 0dd5f0a9c
+# ("correctly perturb pairs for openff") changes hybrid topology generation.
+# It happens to be a no-op for this project's 110 input and 216 hybrid
+# topologies, because none of them carry explicit 1-4 pair parameters, but that
+# was established by inspection rather than assumed. Two sites producing one
+# combined dataset need a single answer to "which code computed this".
+#
+#   pip install --no-deps --no-build-isolation \
+#       "git+https://github.com/deGrootLab/pmx.git@60e98f7072bd59ba5cff817d26bde118a82aa724"
+#   python scripts/00c_patch_pmx_numpy2.py     # REQUIRED after every (re)install
+#
+# --no-deps is deliberate: pmx's own pins would downgrade numpy and break the
+# conda environment. 00c patches pmx for NumPy 2.x and is idempotent.
+pmx @ git+https://github.com/deGrootLab/pmx.git@60e98f7072bd59ba5cff817d26bde118a82aa724
