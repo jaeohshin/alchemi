@@ -261,7 +261,8 @@ def assess_leg(legdir: Path) -> dict | None:
                 f"only {ov['fwd_below_dG']}/{ov['n_fwd']} forward and "
                 f"{ov['rev_above_dG']}/{ov['n_rev']} reverse transitions cross "
                 f"dG ({three}, hysteresis "
-                f"{ov['hysteresis_kJ']:.0f} kJ/mol) — BAR's error bar stays "
+                f"{ov['hysteresis_kJ']:.0f} kJ/mol, {_widths(ov)}) — BAR's "
+                f"error bar stays "
                 f"honest this far out but grows fast; below this it becomes "
                 f"uninformative rather than wrong. A WARNING, not a rejection "
                 f"(Wan 2023). Lengthening the switch is not the remedy: their "
@@ -280,7 +281,8 @@ def assess_leg(legdir: Path) -> dict | None:
         if best < OVERLAP_WARN:
             flags.append(
                 f"LOW OVERLAP WARNING: {three}; the largest is below "
-                f"{OVERLAP_WARN} — report this leg, do not drop it")
+                f"{OVERLAP_WARN} — report this leg, do not drop it "
+                f"({_widths(ov)})")
     except Exception:                                         # pragma: no cover
         pass
 
@@ -295,6 +297,49 @@ def assess_leg(legdir: Path) -> dict | None:
                 f"different ensemble; lengthen equil_ns")
     out["flags"] = flags
     return out
+
+
+def _widths(ov: dict) -> str:
+    """The two work spreads and their ratio, for a flag that is already firing.
+
+    REPORTED, NEVER POLICED, and there is no threshold on it anywhere in this
+    file. The ratio does not say a leg is bad: measured over all 34 legs of
+    the 17 on-plan runs finished by 2026-12-24, the widest ratio belongs to
+    a leg nobody worries about --
+
+        leg                            ratio  overlap(kde)
+        A_015__A_020 r1 complex         1.95         0.037
+        A_052__A_052_q2 r1 complex      1.94         0.040
+        A_010__A_038 r1 complex         1.87         0.169   <- healthy
+        A_014__A_019 r1 complex         1.46         0.003
+        A_001__A_017 r1 complex         ~1.0         0.014
+        (median over all 34 legs: 1.12)
+
+    -- so a ratio alone would flag A_010__A_038, which has a well-sampled
+    crossing region and needs nothing. It earns its place only where the
+    overlap is ALREADY thin, which is why it is printed inside those two
+    flags and nowhere else.
+
+    What it adds there: when few transitions cross dG, BAR is placing dG by
+    extrapolating the two tails rather than by reading sampled data, and
+    extrapolation is only as good as the shape assumed. The synthetic draws
+    tabulated in overlap() -- the ones showing BAR's stated error stays
+    honest down to an overlap of 0.003 -- are Crooks-consistent Gaussians of
+    EQUAL width. Two tidy bells of the same spread, far apart, are the case
+    that table covers. One direction twice as wide as the other is not, and
+    the sign of the error there has not been measured here. So the ratio
+    separates two legs that the overlap number alone reports identically:
+    A_001__A_017 (ratio ~1.0, both directions ~7.7 kJ/mol wide) sits inside
+    the tabulated case; A_015__A_020 (9.3 against 18.1) sits outside it.
+
+    This is a note to the reader, not a verdict. Replicate spread is the only
+    thing that settles whether such a leg is actually wrong.
+    """
+    wr_ = ov.get("width_ratio")
+    if wr_ is None:
+        return "widths unavailable"
+    return (f"widths {ov['sd_fwd_kJ']:.1f} fwd / {ov['sd_rev_kJ']:.1f} rev "
+            f"kJ/mol, ratio {wr_:.2f}")
 
 
 def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
@@ -374,6 +419,10 @@ def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
     they disagree by more than about a factor of two the leg is too sparse
     for any of them to carry a decision on its own.
 
+    Also returned, and not part of the coefficient: sd_fwd_kJ, sd_rev_kJ and
+    their width_ratio. Reported only; _widths() above says what they are for
+    and why nothing thresholds on them.
+
     Units do not enter. The coefficient is dimensionless and invariant under
     a linear rescaling of the work axis, measured: recomputing these legs in
     kcal/mol instead of kJ/mol moves the 60-bin value by at most 0.001.
@@ -386,10 +435,14 @@ def overlap(wf: list[float], wr: list[float], dg: float) -> dict:
     hr, _ = np.histogram(r, bins=bins, density=True)
     coeff = float(np.minimum(hf, hr).sum() * (bins[1] - bins[0]))
     n_f, n_r = int((f < dg).sum()), int((r > dg).sum())
+    sd_f, sd_r = float(f.std(ddof=1)), float(r.std(ddof=1))
     out = {"coefficient": round(coeff, 4),
            "fwd_below_dG": n_f, "rev_above_dG": n_r,
            "n_fwd": len(f), "n_rev": len(r),
-           "hysteresis_kJ": round(float(f.mean() - r.mean()), 2)}
+           "hysteresis_kJ": round(float(f.mean() - r.mean()), 2),
+           "sd_fwd_kJ": round(sd_f, 2), "sd_rev_kJ": round(sd_r, 2),
+           "width_ratio": (round(max(sd_f, sd_r) / min(sd_f, sd_r), 2)
+                           if min(sd_f, sd_r) > 0 else None)}
     out.update(_overlap_binning_free(f, r))
     return out
 
