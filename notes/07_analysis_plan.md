@@ -2074,3 +2074,93 @@ the submission, the re-test is: a **low-dissipation edge** (`A_002__A_020`, 11�
 kJ/mol, 5–11 crossings), **three replicates per arm**, and **`--keep-raw`** so
 occupancy is counted over frames rather than at one, with the outcome
 pre-registered as occupancy-conditioned ddG.
+
+---
+
+## 6c. Gapsys et al. 2020 (Chem Sci 11, 1140) — the reference protocol, read from the methods (2026-12-24)
+
+The paper's own text, not the abstract. §5x onwards referred to it as unconfirmed;
+it is now confirmed, and the answer changes one open question.
+
+**Their non-equilibrium TI protocol, per leg (complex and water alike):**
+
+| item | Gapsys 2020 | ours (A_standard) |
+|---|---|---|
+| box | dodecahedron, ≥1.5 nm to walls | dodecahedron, `-d 1.5` |
+| water | TIP3P | TIP3P |
+| ions | Na/Cl, neutral + 150 mM | `-neutral -conc 0.15` |
+| protein FF | Amber99sb\*ILDN / CHARMM36m | amber14sbmut (ff14SB) |
+| ligand FF | GAFF 2.1 + AM1-BCC / CGenFF 3.0.1 | GAFF2 + AM1-BCC / OpenFF 2.3.0 + AM1-BCC-ELF10 |
+| pre-equilibration | EM, then **10 ps NVT** at 298 K | EM, then straight to NPT with `gen-vel = yes` |
+| equilibrium production | **6 ns** NPT, 298 K, 1 bar | 6 ns NPT, 298.15 K, 1 bar |
+| frames discarded | **first 2 ns (33%)** | **first ~1.26 ns (21%)** |
+| snapshots per state | **80**, equidistant over the last 4 ns | 80, equidistant over the last 4.74 ns |
+| switch length | **50 ps** | 50 ps |
+| ns per ΔG per leg | 6+6+80×2×0.05 = **20 ns** | 20 ns |
+| replicas | **3** → 60 ns per ΔG | 3 |
+| force fields combined | 2 → 2×60 ns per ΔΔG | 2 |
+| thermostat | V-rescale, τ = 0.1 ps | V-rescale, τ = 0.1 ps |
+| barostat | **Parrinello–Rahman**, τ = 5 ps | **C-rescale**, τ = 5 ps |
+| constraints | **all bonds** (LINCS) | **h-bonds** (LINCS), dt 0.002 |
+| PME | rcoul 1.1, grid 0.12, ewald-rtol 1e-5 | identical (rtol = GROMACS default 1e-5) |
+| vdW | switched 1.0→1.1, DispCorr EnerPres | identical |
+| soft core | modified (Gapsys 2012, ref 18) | Beutler, pmx defaults α 0.3, p 1, σ 0.25, sc-coul yes |
+| estimator | Crooks + Shirts ML (=BAR), bootstrap errors | BAR (pmx), bootstrap |
+
+**A_standard is their protocol, parameter for parameter**, on every number that
+sets the sampling: 6 ns, 80 snapshots, 50 ps, 3 replicas, 2 force fields,
+20 ns/ΔG. It was not derived independently and then found to agree; it is the
+same protocol. B_extended and C_heavy are our own escalations above it.
+
+**Four deviations, all deliberate or defensible, none a sampling change:**
+1. *C-rescale instead of Parrinello–Rahman.* Ours is the GROMACS-2025
+   recommendation and samples a correct NPT ensemble; PR is known to oscillate.
+   Not a regression.
+2. *h-bonds instead of all-bonds.* At dt = 2 fs both are standard. Ours is the
+   more conservative of the two.
+3. *ff14SB and OpenFF 2.3.0* instead of Amber99sb\*ILDN and CGenFF — both newer.
+4. *No 10 ps NVT stage.* We go from the minimised structure straight into NPT
+   with generated velocities. See below.
+
+**The finding that matters, and it is free.** Their 6 ns discards the first 2 ns
+(33%) before taking snapshots. Ours discards 21% — `09b.equilibrate` sets
+`nstframe = int(nsteps*0.8)//n_frames` and `extract_frames` keeps the last
+`n_frames`, which for 6 ns / 80 frames gives frames at 1.26–6.0 ns. So our
+relaxation allowance is **0.74 ns shorter than the reference**, and we also skip
+their 10 ps NVT stage, so our trajectory starts colder and has *more* to settle
+in *less* time. 09m said "lengthen `equil_ns`, not the switches" of both r12 and
+r13. Raising the discard fraction from 20% to 33% delivers part of that at
+**zero GPU cost** — the same 6 ns run, frames taken later. It is a one-line
+change in `09b` and it does not touch any simulation parameter.
+That makes it a separate, cheaper option alongside raising `equil_ns` itself,
+and it should be decided alongside it rather than folded into it.
+
+**Their own evidence on sampling length, which cuts against doubling `equil_ns`:**
+- Discarding half the simulation time (3 replicas × 10 ns instead of 20 ns):
+  GAFF AUE 4.03 ± 0.16 vs 3.88 ± 0.15 kJ/mol, correlation 0.59 vs 0.61.
+  A 0.15 kJ/mol penalty for halving the cost.
+- "Increasing the simulation time invested to obtain a ΔΔG estimate has only a
+  marginal effect on the results, given the time scales considered (at least
+  60 ns per ΔG)."
+- "Even the shorter investigated sampling times are sufficient to explore the
+  local minima in the vicinity of the starting structure."
+
+So on a 482-perturbation benchmark, 6 → 12 ns buys very little **on average**.
+That is not the same claim as "it buys nothing on a high-dissipation edge", which
+is where our own evidence points, and the paper does not test that split. It does
+say the opposite about precision: non-equilibrium ΔΔG carries 2.36 kJ/mol average
+uncertainty against FEP+'s 0.57, and they name "longer simulations or an enhanced
+sampling approach" as the compelling direction for closing it.
+
+**A caveat on our consensus that the paper does not cover.** Their consensus
+worked *because* GAFF and CGenFF disagreed: in 33% of cases the two force fields
+erred in **opposite** directions, and that is the stated precondition for
+averaging to help. Their two arms differ in protein force field, ligand force
+field **and charge model** (AM1-BCC vs CGenFF charges). Our two arms are GAFF2 +
+AM1-BCC and OpenFF 2.3.0 + AM1-BCC-ELF10, on the **same** protein force field and
+the **same** water model, with charge models from the same family. The two
+estimates are therefore more correlated than theirs, and the consensus gain we
+inherit from their numbers may not transfer at full size. This is measurable on
+our own data — the opposite-direction fraction across finished edges — and should
+be measured before the consensus is relied on in the submission. Not a blocker;
+an unverified inheritance.
