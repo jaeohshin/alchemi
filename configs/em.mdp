@@ -1,4 +1,12 @@
 ; Steepest-descent energy minimization (GROMACS 2025+, Amber ff14SB + TIP3P)
+;
+; The non-bonded settings below are the ones configs/pmx_eq.mdp uses, and must
+; stay that way. A structure minimised under a different potential from the one
+; it is then simulated under is not at a minimum of that potential. This matters
+; most for the state-B minimisation 09a appends to this file, whose whole job is
+; to put the atoms that are dummies in state A somewhere state B can live with.
+; Aligned 2026-12-24: rcoulomb and rvdw were 1.0 with Potential-shift-Verlet
+; against pmx_eq.mdp's 1.1 with Potential-switch from 1.0.
 integrator      = steep
 emtol           = 500.0     ; Stop when maximum force < 500.0 kJ/mol/nm
 emstep          = 0.01      ; Initial step size (nm)
@@ -9,9 +17,10 @@ cutoff-scheme   = Verlet
 coulombtype     = PME
 pme-order       = 4
 fourierspacing  = 0.12
-rcoulomb        = 1.0
+rcoulomb        = 1.1
 vdwtype         = Cut-off
-vdw-modifier    = Potential-shift-Verlet
-rvdw            = 1.0
+vdw-modifier    = Potential-switch
+rvdw            = 1.1
+rvdw-switch     = 1.0
 DispCorr        = EnerPres
 pbc             = xyz
