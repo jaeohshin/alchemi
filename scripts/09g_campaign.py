@@ -2,8 +2,8 @@
 """
 09g — The campaign queue: run the whole network unattended, and survive.
 
-This replaces the ad-hoc bash loop that drove the pilot edges. 648 runs
-(108 edges x 2 force fields x 3 replicates) cannot be driven by a shell loop
+This replaces the ad-hoc bash loop that drove the pilot edges. 1080 runs
+(108 edges x 2 force fields x 5 replicates) cannot be driven by a shell loop
 in a terminal, for four reasons that each cost real time when they bite:
 
   - a reboot, a killed terminal or a power cut takes the loop with it, and
@@ -182,7 +182,7 @@ def pid_alive(pid: int) -> bool:
 
 
 # One sacct call per distinct job id, not per lock. queue() asks about every
-# (edge, ff, replicate) it considers -- 648 of them for the full network at 3
+# (edge, ff, replicate) it considers -- 1080 of them for the full network at 5
 # replicates -- and an uncached subprocess each would turn --status into a
 # two-minute command. The answers are only read while a queue is being built,
 # which is seconds, so caching inside one run is safe; a long-lived --serve
@@ -212,7 +212,7 @@ def slurm_job_over(site: str) -> bool | None:
     jid = m.group(1)
     if jid in _SACCT_CACHE:
         return _SACCT_CACHE[jid]
-    _SACCT_CACHE[jid] = None          # so an exception below is not retried 648 times
+    _SACCT_CACHE[jid] = None          # so an exception below is not retried 1080 times
     try:
         r = subprocess.run(["sacct", "-n", "-X", "-j", jid, "-o", "State"],
                            capture_output=True, text=True, timeout=20)  # noqa: E501

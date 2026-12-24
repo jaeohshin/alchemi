@@ -282,8 +282,16 @@ def equilibrate(work: Path, leg: str, state: int, eq_ns: float, n_frames: int,
     """Run equilibrium MD at one end state; return the trajectory with velocities."""
     tag = f"eq{state}"
     nsteps = int(eq_ns * 1000 / DT_PS)
-    # discard the first 20% as further equilibration, then take n_frames evenly
-    nstframe = max(1, int(nsteps * 0.8) // n_frames)
+    # Discard the first THIRD as further equilibration, then take n_frames
+    # evenly from the rest. Gapsys et al. 2020 (Chem Sci 11, 1140) discard the
+    # first 2 ns of their 6 ns and take 80 snapshots from the last 4; the 20%
+    # this used to be gave frames from 1.26 ns on, a shorter relaxation
+    # allowance than the protocol we otherwise match exactly, and we also skip
+    # the 10 ps NVT stage they run first. Costs no GPU time: the same run,
+    # frames taken later. It does shorten the spacing between snapshots by
+    # about a sixth, so they are slightly more correlated -- the trade the
+    # reference protocol itself accepts. Decided 2026-12-24.
+    nstframe = max(1, (nsteps * 2 // 3) // n_frames)
     # The sampling this trajectory is meant to represent. A checkpoint may only be
     # resumed into a run asking for the same thing: continuing a 6 ns checkpoint
     # under a 12 ns plan would silently deliver 6 ns of sampling with 12 ns of

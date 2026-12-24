@@ -20,14 +20,28 @@
     "insurance. Capacity has since moved: syntax offers 8 GPUs at 0.56-0.66x a",
     "4090 each against the desktop's one, so the desktop is now the slow site",
     "and the insurance argument points the other way. Changing it is a campaign",
-    "scope decision, not a sync fix, so it is left alone and recorded here."
+    "scope decision, not a sync fix, so it is left alone and recorded here.",
+    "",
+    "2026-12-24: raised from 3 replicates to 5. Replicate count is the one lever independent groups agree on -- Wan 2023 measure 0.38 kcal/mol mean movement from replica 1 to 2 (1.31 worst case) and 0.19 from 5 to 6; Vassaux 2021 find predictions 5x more uncertain without ensemble averaging; Pushkaran 2025, independently, that reproducibility depends more on replica count than on trajectory length; Aldeghi 2018 that the sqrt(N) scaling of repeats beats tuning the other knobs. Replicates 4 and 5 leave the exempt list and go to gpfs, the larger pool. The assignment warning above still stands and is still not fixed here."
   ],
   "replicates": {
-    "desktop": [1],
-    "gpfs": [2, 3]
+    "desktop": [
+      1
+    ],
+    "gpfs": [
+      2,
+      3,
+      4,
+      5
+    ]
   },
   "exempt": {
     "_comment": "Replicates no pool owns, free for one-off cross-site checks. The site comparison of 2026-12-23 used 4-7 for exactly this reason: the campaign never queues them, so it cannot collide with one.",
-    "replicates": [4, 5, 6, 7, 8, 9]
+    "replicates": [
+      6,
+      7,
+      8,
+      9
+    ]
   }
 }
