@@ -18,7 +18,8 @@ afterwards from the files.
 So nothing is ever written over. Incoming files land in a staging tree, every
 one of them is compared against what is already here, and only runs the desktop
 does NOT have are merged. A run both sites computed is reported and left in
-staging, both copies intact, for a person to look at.
+staging, both copies intact, for a person to look at. Staging mirrors /gpfs
+(rsync --delete), so a run moved aside there disappears from staging too.
 
     scripts/09q_collect.py                 # stage and report, change nothing
     scripts/09q_collect.py --apply         # ...and merge the new runs only
@@ -127,7 +128,15 @@ def fetch(pool: str) -> int:
     host, remote = POOLS[pool]
     dest = STAGE_ROOT / pool
     dest.mkdir(parents=True, exist_ok=True)
-    cmd = ["rsync", "-az", "--info=stats1", "--include=*/"]
+    # --delete: staging must mirror /gpfs, not accumulate. A run moved out of
+    # /gpfs outputs/pmx_runs (to pmx_runs_earlier) used to stay here, and on
+    # 2026-12-24 --apply merged eight such runs back into slots they had been
+    # moved out of, because to this script an empty slot plus a staged copy is
+    # a new run. Only staging is pruned; outputs/pmx_runs is never touched by
+    # rsync. The campaign logs below are fetched separately into this tree, so
+    # they are protected from this delete, as is everything --exclude=* skips.
+    cmd = ["rsync", "-az", "--delete", "--info=stats1",
+           "--filter=P _campaign_logs/", "--include=*/"]
     cmd += [f"--include={w}" for w in WANTED]
     cmd += ["--exclude=*", f"{host}:{remote}/outputs/pmx_runs/", f"{dest}/"]
     rc = sh(cmd)
