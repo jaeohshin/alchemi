@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-24 23:29 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-24 23:39 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**17 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**19 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -23,8 +23,10 @@ Generated 2026-12-24 23:29 by `scripts/10_status.py` from the files on disk. Do 
 | `A_008__A_051` | `gaff2` | A_standard | 1/5 | +0.048 ± 0.178 | — | not judged (1 run) | 0.195 | 0 of 1 | — | 1.5 |
 | `A_010__A_038` | `gaff2` | A_standard | 1/5 | -2.428 ± 0.166 | — | not judged (1 run) | 0.169 | 0 of 1 | — | 2.0 |
 | `A_014__A_019` | `gaff2` | A_standard | 1/5 | -3.963 ± 0.804 | — | not judged (1 run) | 0.003 | 1 of 1 | — | 2.7 |
+| `A_014__A_046` | `gaff2` | A_standard | 1/5 | -0.370 ± 0.198 | — | not judged (1 run) | 0.201 | 0 of 1 | — | 2.9 |
 | `A_015__A_020` | `gaff2` | A_standard | 1/5 | +1.200 ± 0.415 | — | not judged (1 run) | 0.041 | 0 of 1 | — | 2.3 |
 | `A_015__A_042` | `gaff2` | A_standard | 1/5 | +0.060 ± 0.259 | — | not judged (1 run) | 0.083 | 0 of 1 | — | 1.9 |
+| `A_015__A_044` | `gaff2` | A_standard | 1/5 | +0.939 ± 3.532 | — | not judged (1 run) | 0.002 | 1 of 1 | — | 2.7 |
 | `A_020__A_050` | `gaff2` | A_standard | 1/5 | +3.607 ± 0.224 | — | not judged (1 run) | 0.091 | 0 of 1 | 1 of 1 | 0.6 |
 | `A_052__A_052_q2` | `gaff2` | C_heavy | 1/5 | -3.891 ± 0.604 | — | not judged (1 run) | 0.040 | 0 of 1 | — | 4.0 |
 
@@ -38,7 +40,7 @@ Generated 2026-12-24 23:29 by `scripts/10_status.py` from the files on disk. Do 
 
 | tier | edges | runs finished | hours per run | left |
 |---|---|---|---|---|
-| A_standard | 57 | 16/570 | 2.25 (measured on 15) | 1249 GPU-h |
+| A_standard | 57 | 18/570 | 2.32 (measured on 17) | 1280 GPU-h |
 | B_extended | 28 | 0/280 | 3.20 (plan) | 896 GPU-h |
 | C_heavy | 23 | 1/230 | 3.95 (measured on 1) | 905 GPU-h |
 
