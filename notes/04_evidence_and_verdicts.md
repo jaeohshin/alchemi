@@ -2435,6 +2435,7 @@ difference of consecutive running means.
 2. With no "failed" verdict from P2, the ladder (P3) is entered on an outcome
    failure — a cycle-closure suspect (P5) or an edge unconverged at the cap
    (P4) — and the overlap label only chooses the rung. That entry rule is new,
-   it is ours, and it has not been approved.
+   it is ours, and the user approved it on 2026-12-24, at which point the policy
+   came into force.
 3. `09m`'s low-crossing message no longer says "a slower switch is the knob".
    It contradicted §6d.

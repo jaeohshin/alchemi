@@ -2,6 +2,8 @@
 
 *What a human still decides, and what the pipeline decides alone.*
 
+**POLICY IN FORCE since 2026-12-24** — section 11 below.
+
 Merged 2026-12-24 from `08_open_rules_draft.md`, `10_decisions_pending.md`, `11_automation_policy.md`; content unchanged.
 
 1. open rules draft
@@ -377,8 +379,15 @@ cures the drift (`notes/03_protocol_and_principles.md`, it does not).
 
 ## 11 — Automation policy
 
-**Status: DRAFT, 2026-12-24. Not in force until the thresholds below are
-approved and this file is committed with `POLICY IN FORCE` at the top.**
+**Status: POLICY IN FORCE, approved by the user 2026-12-24.** Drafted the same
+day; the overlap rule (P2) was revised before approval after it was checked
+against its own citation and against our finished runs, and the rule for when
+an edge enters the ladder (P3) was approved as rewritten. From here on a change
+to any number below is a change to the policy and needs the user (P8).
+
+**Not yet executed by code.** `scripts/09n_week_driver.py` does not read these
+thresholds; until it does, they bind whoever judges a result by hand, and the
+only part that runs on its own is `09m`'s low-overlap warning.
 
 What this file is. Every decision the pipeline makes between the start of a
 campaign and the assembly of a submission, written down **before the data that
@@ -554,7 +563,7 @@ never waits for a human until the ladder is exhausted.
 **Detail.**
 
 - **What puts an edge on the ladder** (rewritten 2026-12-24, when P2 stopped
-  being a gate). **An outcome failure, never overlap alone.** An edge enters
+  being a gate; approved by the user the same day). **An outcome failure, never overlap alone.** An edge enters
   when it is the suspect of a failing cycle (P5), or when it is still moving at
   the replicate cap (P4) *and* carries P2's `low_overlap` label. The label
   decides the rung:
