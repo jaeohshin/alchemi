@@ -86,6 +86,57 @@ Sites: desktop (RTX 4090), `ada` and `syntax` (A40/A10, shared /gpfs).
 
 ---
 
+## How a result is made
+
+```mermaid
+flowchart TD
+    data["Challenge data<br/>50 compounds, crystal complex"]
+    prep["Receptor and ligands, scripts 02-07<br/>55 species, each in GAFF2 and OpenFF 2.3.0"]
+    net["Network and hybrid topologies, scripts 08<br/>108 edges, 54 cycles, 216 hybrids"]
+    plan["Run list<br/>production plan + configs/work_split.json<br/>one line = one edge, one force field, one replicate"]
+
+    subgraph sites["Where the runs are made"]
+        desk["desktop<br/>1 x RTX 4090<br/>09g campaign"]
+        ada["ada<br/>2 GPUs, SLURM<br/>09h calls 09g"]
+        syn["syntax<br/>A40, at most 6 jobs, SLURM<br/>09h calls 09g"]
+    end
+
+    subgraph run["One run, the same on every site"]
+        setup["09a: build the complex and water legs,<br/>minimise both end states"]
+        eq["09b: equilibrate both end states<br/>6 ns, or 12 ns for the heaviest edges;<br/>first third discarded"]
+        sw["09b: 100-120 switches in each direction<br/>50, 100 or 200 ps each"]
+        bar["BAR on the forward and reverse work<br/>ddG = complex - water"]
+        setup --> eq --> sw --> bar
+    end
+
+    collect["09q: bring cluster results to the desktop<br/>a run already there is never overwritten"]
+    check["Checks on the desktop<br/>09m: overlap of forward and reverse work<br/>09j: mean and error over replicates<br/>10: do the cycles close, has the mean stopped moving"]
+    more{"Has every edge been run once<br/>in both force fields?"}
+    rank["Give further replicates, up to 5 per edge,<br/>first to edges in a cycle that does not close,<br/>then low overlap, then force-field disagreement"]
+    sub["09p: submission<br/>per-compound dG from all edges at once (cinnabar)<br/>racemates and charge states combined<br/>two force fields averaged"]
+
+    data --> prep --> net --> plan
+    plan --> desk
+    plan -- "09i: git push to /gpfs,<br/>shared by both clusters" --> ada
+    plan -- "09i" --> syn
+    desk --> setup
+    ada --> setup
+    syn --> setup
+    bar -- "desktop runs" --> check
+    bar -- "cluster runs" --> collect --> check
+    check --> more
+    more -- "not yet" --> plan
+    more -- "yes" --> rank
+    rank -- "more runs" --> plan
+    check -- "network complete in at least one force field" --> sub
+```
+
+The rules behind the last three boxes are in
+[notes/05](notes/05_decisions_and_automation.md) §11; the settings of a run are
+the table above.
+
+---
+
 ## Where the reasoning lives — five notes
 
 | | contains |
