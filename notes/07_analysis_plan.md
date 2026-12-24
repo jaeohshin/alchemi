@@ -1827,3 +1827,32 @@ judged on one of its two runs, and this arm in particular was registered after a
 defect that a single run had hidden. The numbers above are recorded so that r13
 is scored against a prediction already on paper rather than against a story
 assembled once both are in.
+
+### 5u addendum — the requeue cost almost nothing, and 09b handled it correctly
+
+syn05 came back and `502821_2` restarted at about 09:50, an hour earlier than
+the estimate. More importantly, **the 9h36m was not lost**. 09b resumed from
+what was on gpfs, and its own log shows it doing so safely:
+
+```
+    leg complex done in 0.02 h: BAR dG = 285.81 kJ/mol
+    leg: water  (120 switches x 200 ps, 12.0 ns equilibration)
+      eq0: already complete, reusing
+      eq1: already complete, reusing
+      switch AB: reusing 120 complete dH/dl files
+      switch BA: reusing 75 complete dH/dl files
+      switch BA: discarded 5 truncated dH/dl files from an interrupted run
+```
+
+The finished complex leg was re-analysed in 1.2 minutes rather than re-run, both
+equilibrations were reused, and the water leg restarted from switch 75 of 120 in
+the reverse direction. The last line is the one that matters: the machinery
+**detects truncated dH/dl files from the interruption and discards them**,
+which is precisely the corruption risk I flagged when the node went down. It
+needed no help.
+
+So 5u's practical conclusion was wrong in the user's favour and is corrected
+here: the requeue cost roughly five switches and the time between the reboot and
+the restart, not nine and a half hours, and **r12 should land today**. Whether
+B1 can be decided today now depends on the desktop's r3, which is in
+`water/switchAB`, not on r12.
