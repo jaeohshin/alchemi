@@ -1784,3 +1784,27 @@ which is why a bare submission there fails with `invalid partition specified`.
 arrival" in one call; an `Elapsed` under a minute with `State FAILED` is a
 usage error, not a simulation that crashed. Copying a known-good `SubmitLine`
 out of `sacct` is cheaper than reconstructing the interface from the script.
+
+## The log that would have answered it was deleted by our own cleanup (2026-12-24)
+
+Three tier-B runs died with CUDA 700/717 and fourteen isolated reruns cleared
+every suspect — the topology, the build, MPS, the node, the card, the flags,
+the run length, co-residency, concurrency. What none of them could explain was
+why production fails and isolation does not.
+
+The answer to that was being thrown away on every job. 09h put
+`CUDA_MPS_LOG_DIRECTORY` inside `$MPS_ROOT` and its `trap cleanup EXIT` ran
+`rm -rf "$MPS_ROOT"`. The CUDA error GROMACS prints is the *client's* view of a
+fault; the MPS server's log is the only record from the other side, and all
+three copies went into the same `rm`.
+
+The general rule: **a cleanup trap must not delete diagnostic output.** Scratch
+and evidence should not share a directory. When a pipeline starts a daemon,
+that daemon's log belongs with the run's logs, not in the temporary tree that
+gets removed on the way out — most cheaply by copying it out before the `rm`,
+which costs kilobytes and no simulation parameter.
+
+The second rule, which cost more: when isolated testing clears *every* suspect,
+stop adding arms and ask what the real run records that the test does not.
+Fourteen clean reruns were the signal to go looking for missing evidence, not
+to look for a fifteenth variable.
