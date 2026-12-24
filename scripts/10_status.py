@@ -354,18 +354,26 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
     tiers: dict[str, dict] = {}
     for row in plan:
         t = tiers.setdefault(row["tier"], {"edges": 0, "done": 0, "hours": 0.0,
-                                           "plan_h": 0.0})
+                                           "plan_h": 0.0, "timed": 0})
         t["edges"] += 1
         t["plan_h"] += est_h[row["edge_id"]]
     for r in done:
         t = tiers[tier_of[r["edge"]]]
         t["done"] += 1
-        t["hours"] += float(r["summary"].get("total_wall_hours") or 0.0)
+        # A run that was interrupted and resumed records only the time of its
+        # last invocation, and 09b marks it total_wall_hours_is_cost = false.
+        # Such a run is finished but says nothing about what a run costs: the
+        # first counted run of this campaign was one (0.58 h for about 1.5 h
+        # of work), and for an hour it cut the tier-A estimate to a third.
+        if r["summary"].get("total_wall_hours_is_cost") is not False:
+            t["timed"] += 1
+            t["hours"] += float(r["summary"].get("total_wall_hours") or 0.0)
     remaining_h = 0.0
     for name, t in tiers.items():
         t["total"] = t["edges"] * len(FFS) * len(planned)
-        if t["done"]:
-            t["h_per_run"], t["basis"] = t["hours"] / t["done"], "measured"
+        if t["timed"]:
+            t["h_per_run"] = t["hours"] / t["timed"]
+            t["basis"] = f"measured on {t['timed']}"
         else:
             t["h_per_run"], t["basis"] = t["plan_h"] / t["edges"], "plan"
         t["remaining_h"] = (t["total"] - t["done"]) * t["h_per_run"]

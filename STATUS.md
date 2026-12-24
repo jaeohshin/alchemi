@@ -1,12 +1,16 @@
 # Status
 
-Generated 2026-12-24 14:48 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-24 15:39 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**0 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**1 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
-No production run has finished under the current settings yet.
+ΔΔG is the mean over replicates in kcal/mol; ± is the error on that mean (the larger of the replicate standard error and the bootstrap error). *Last replicate moved* is how far the newest replicate shifted the mean; under 0.20 with at least 3 replicates the edge is settled. *Overlap* is the lowest run's forward/reverse work overlap, taking the largest of the three estimates; a warning needs all three under 0.01. *Triangles* is how many of the finished triangles through this edge close within 2σ.
+
+| edge | FF | tier | replicates | ΔΔG | last replicate moved | replicates verdict | overlap | overlap warnings | triangles | GPU-h |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `A_020__A_050` | `gaff2` | A_standard | 1/5 | +3.607 ± 0.224 | — | not judged (1 run) | 0.091 | 0 of 1 | — | 0.6 |
 
 ## Triangles
 
@@ -16,13 +20,13 @@ None of the 36 triangles has all three edges finished in one force field yet.
 
 | tier | edges | runs finished | hours per run | left |
 |---|---|---|---|---|
-| A_standard | 57 | 0/570 | 1.95 (plan) | 1112 GPU-h |
+| A_standard | 57 | 1/570 | 1.95 (plan) | 1110 GPU-h |
 | B_extended | 28 | 0/280 | 3.20 (plan) | 896 GPU-h |
 | C_heavy | 23 | 0/230 | 6.50 (plan) | 1495 GPU-h |
 
 ## Running on this machine
 
-- `A_020__A_050` `gaff2` r2
+- `A_001__A_017` `gaff2` r1
 
 <details>
 <summary><b>Not counted: 40 runs under earlier settings or made as protocol tests</b></summary>
