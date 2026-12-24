@@ -166,10 +166,36 @@ def aggregate(edge: str, ff: str) -> dict | None:
     variants = {n: off_plan(edge, s) for n, s in reps.items()}
     aside = {n: v for n, v in variants.items() if v}
     baseline = {n: s for n, s in reps.items() if not variants[n]}
-    if baseline:
-        reps = baseline
-    # If the plan's own arm has no runs at all, there is nothing to fall back
-    # to: say so rather than silently quote one treatment as the edge.
+    if not baseline:
+        # No run of this edge was made under the plan's current settings, so
+        # there is no number to quote. Until 2026-12-24 this fell back to
+        # averaging whatever was there -- earlier-protocol runs and test arms
+        # together -- with a flag saying so. But 09p reads ddG_mean_kcal and
+        # ddG_err_kcal from this file and does not read flags, so the day the
+        # protocol changed every edge in the network would have gone into a
+        # submission as a pooled number from runs the plan no longer
+        # describes. Return the record of what was set aside, and no number.
+        first = reps_all[min(reps_all)]
+        return {
+            "edge_id": edge, "ff": ff, "tier": first.get("tier"),
+            "is_charge_bridge": first.get("is_charge_bridge"),
+            "n_replicates": 0, "replicates": [],
+            "set_aside": {str(i): {"why": aside[i],
+                                   "ddG_BAR_kcal": reps_all[i].get("ddG_BAR_kcal")}
+                          for i in sorted(aside)},
+            "ddG_per_replicate_kcal": {},
+            "bootstrap_err_per_replicate_kcal": {},
+            "ddG_mean_kcal": None, "ddG_err_kcal": None,
+            "ddG_scatter_sd_kcal": None, "ddG_sd_kcal": None,
+            "ddG_sem_kcal": None, "ddG_ci95_kcal": None,
+            "bootstrap_err_mean_kcal": None, "total_wall_hours": 0.0,
+            "BAR_convergence_worst": {"value": None, "leg": None,
+                                      "replicate": None},
+            "complex_work_std_ratio_range": None,
+            "flags": [f"no run under the plan's current settings; "
+                      f"{len(aside)} run(s) set aside and nothing quoted"],
+        }
+    reps = baseline
 
     order = sorted(reps)
     vals = [reps[n]["ddG_BAR_kcal"] for n in order]
@@ -325,6 +351,10 @@ def main() -> None:
         out.write_text(json.dumps(agg, indent=2) + "\n")
         written += 1
         if args.quiet:
+            continue
+        if not agg["n_replicates"]:
+            print(f"{edge} [{ff}]  no run under the current settings "
+                  f"({len(agg['set_aside'])} set aside)")
             continue
         sd = agg["ddG_sd_kcal"]
         sd_s = f"± {sd:.2f}" if sd is not None else "(n=1)"

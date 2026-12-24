@@ -53,6 +53,10 @@ README = ROOT / "README.md"
 STATUS_MD = ROOT / "STATUS.md"
 HISTORY = ROOT / "outputs" / "status" / "history.csv"
 RUN_ROOT = ROOT / "outputs" / "pmx_runs"
+# Finished runs moved out of a planned slot so the slot could be run again
+# under the current settings (outputs/pmx_runs_earlier/README.md). Listed,
+# never counted, and never able to make a slot look done.
+EARLIER_ROOT = ROOT / "outputs" / "pmx_runs_earlier"
 NET_DIR = ROOT / "outputs" / "network"
 CFG = ROOT / "configs"
 START = "<!-- STATUS:START -->"
@@ -212,19 +216,29 @@ def classify(edge: str, ff: str, rep: int, d: Path, stall_s: float) -> dict:
 
 def scan(plan: list[dict], stall_s: float) -> list[dict]:
     runs = []
-    for row in plan:
-        for ff in FFS:
-            base = RUN_ROOT / row["edge_id"] / ff
-            if not base.is_dir():
-                continue
-            for d in sorted(base.glob("r*")):
-                if not d.is_dir():
+    for root in (RUN_ROOT, EARLIER_ROOT):
+        for row in plan:
+            for ff in FFS:
+                base = root / row["edge_id"] / ff
+                if not base.is_dir():
                     continue
-                try:
-                    rep = int(d.name[1:])
-                except ValueError:
-                    continue
-                runs.append(classify(row["edge_id"], ff, rep, d, stall_s))
+                for d in sorted(base.glob("r*")):
+                    if not d.is_dir():
+                        continue
+                    try:
+                        rep = int(d.name[1:])
+                    except ValueError:
+                        continue
+                    r = classify(row["edge_id"], ff, rep, d, stall_s)
+                    if root == EARLIER_ROOT:
+                        if r["state"] != "done":
+                            continue          # only finished runs were moved
+                        # Earlier by definition, whatever off_plan can still
+                        # tell: its fallback reads the slot the run USED to
+                        # occupy, which a new run may have filled since.
+                        r["moved_aside"] = True
+                        r["why"] = r["why"] or ["moved aside"]
+                    runs.append(r)
     return runs
 
 
@@ -323,7 +337,8 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
     est_h = {r["edge_id"]: float(r.get("est_hours_per_ff") or 0) for r in plan}
 
     def counted(r):          # production: finished, on plan, a planned number
-        return r["state"] == "done" and not r["why"] and r["rep"] in planned
+        return (r["state"] == "done" and not r["why"] and r["rep"] in planned
+                and not r.get("moved_aside"))
 
     done = [r for r in runs if counted(r)]
     earlier = [r for r in runs if r["state"] == "done" and not counted(r)]
