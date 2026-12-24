@@ -1957,3 +1957,63 @@ heavy tiers. For January's scoping, C_heavy on an A40 should be budgeted at
 
 One flag on the run itself: its water leg fails the KS Gaussianity test in one
 of two directions, so BAR is the estimator to quote, as usual.
+
+## 6a. B3/B4 decided — switch length is not the lever at either end of the range
+
+Deciding B3 and B4 needed the dissipation of every leg on disk, not just the
+arm that was tested. Across all **38 complex legs** with work files
+(hysteresis, crossings, and the switch length each actually ran):
+
+```
+ hyst kJ cross  switch  edge
+   87.05     0  200 ps  A_018__A_035 r2      <- C_heavy bridge, already at 200 ps
+   80.05     0  200 ps  A_018__A_035 r11     <- same
+   55.00     0   50 ps  A_019__A_046 r1      <- A_standard, worst-but-one overall
+   54.87     3  200 ps  A_018__A_035 r12
+   52.21     0   50 ps  A_029__A_033 r7
+   ...
+   19.71     5   50 ps  A_002__A_020 r1      <- the edge the 200 ps arm tested
+   18.23     5  200 ps  A_002__A_020 r13
+   11.24    11  200 ps  A_002__A_020 r14
+```
+
+Range **11.2 – 87.0 kJ/mol**, median **31.7**, and **18 of 38 legs cross zero
+times**.
+
+Two facts settle it, and the first is uncomfortable for section 5y.
+**`A_002__A_020` — the edge the 200 ps arm was run on — is the lowest-dissipation
+edge in the entire dataset.** Its nine legs occupy the bottom of the table at
+11–20 kJ/mol against a median of 31.7. So §5y measured the one place where a
+slower switch had least to offer, and "200 ps buys nothing" is established
+*there* and not across the range.
+
+What covers the other end is already on disk. **The C_heavy bridges run 200 ps
+by plan, and they hold the two worst rows in the table** — 87.05 and 80.05
+kJ/mol with zero crossings. So 200 ps is demonstrably **not sufficient** to give
+a high-dissipation edge usable overlap. The confound must be stated: those
+edges are at 200 ps *because* they are hard, so this is not a controlled
+comparison and they might be worse still at 50 ps. It does not show 200 ps is
+useless for them; it shows it does not solve them.
+
+Taken together there is no point in the measured range where lengthening the
+switch is the effective lever: nothing to gain at the low end, not enough to fix
+the high end.
+
+**B3 — keep 50 ps on tier A: yes.** The only controlled test put the cost at
+**2.42x** for a ddG that matched to 0.008 kcal/mol. `production_plan.csv` needs
+no edit; A_standard already carries 50 ps on 57 edges.
+
+**B4 — do not set switch length from hysteresis: no.** The rule would escalate
+exactly the edges that look like the bridges, and the bridges are already there
+with the worst overlap in the set. But **B4's premise was right and stays
+unaddressed**: the tier table does misassign. `A_019__A_046` sits in
+`A_standard` at 50 ps with **55.0 kJ/mol and zero crossings**, dissipating like
+a heavy edge while being given the shortest switches. What its hysteresis should
+trigger is not a longer switch but **more equilibration (A1) and more
+replicates** — and 09m said the same thing unprompted about both r12 and r13
+last night: *lengthen `equil_ns`, not the switches*.
+
+**Consequence for B2.** The 18 zero-crossing legs will carry large BAR error
+bars whatever the switch length; by 09m's own calibration BAR stays honest that
+far out but its error grows fast. January's budget for those edges belongs in
+replicates, not in switch picoseconds.
