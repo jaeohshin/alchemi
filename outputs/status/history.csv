@@ -1,2 +1,2 @@
 date,planned_runs,done,running_here,stalled,earlier_settings_runs,gpu_hours_counted,gpu_hours_all,remaining_gpu_hours,edge_ff_with_result,settled,still_moving_at_cap,low_overlap_runs,triangles_complete,triangles_not_closing
-2026-12-24,1080,1,1,0,40,0.6,125.7,3501,1,0,0,0,0,0
+2026-12-24,1080,17,1,0,40,38.4,163.5,3050,17,0,0,1,1,0

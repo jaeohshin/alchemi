@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-24 15:39 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-24 23:29 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**1 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**17 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -10,23 +10,41 @@ Generated 2026-12-24 15:39 by `scripts/10_status.py` from the files on disk. Do 
 
 | edge | FF | tier | replicates | ΔΔG | last replicate moved | replicates verdict | overlap | overlap warnings | triangles | GPU-h |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `A_020__A_050` | `gaff2` | A_standard | 1/5 | +3.607 ± 0.224 | — | not judged (1 run) | 0.091 | 0 of 1 | — | 0.6 |
+| `A_001__A_017` | `gaff2` | A_standard | 1/5 | -4.316 ± 0.393 | — | not judged (1 run) | 0.014 | 0 of 1 | — | 1.1 |
+| `A_002__A_020` | `gaff2` | A_standard | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.279 | 0 of 1 | 1 of 1 | 1.1 |
+| `A_002__A_023` | `gaff2` | A_standard | 1/5 | -0.975 ± 0.169 | — | not judged (1 run) | 0.183 | 0 of 1 | — | 2.1 |
+| `A_002__A_050` | `gaff2` | A_standard | 1/5 | +3.576 ± 0.314 | — | not judged (1 run) | 0.064 | 0 of 1 | 1 of 1 | 1.6 |
+| `A_004__A_040` | `gaff2` | A_standard | 1/5 | -0.588 ± 0.207 | — | not judged (1 run) | 0.171 | 0 of 1 | — | 3.0 |
+| `A_005__A_029` | `gaff2` | A_standard | 1/5 | -4.008 ± 0.201 | — | not judged (1 run) | 0.115 | 0 of 1 | — | 2.5 |
+| `A_005__A_033` | `gaff2` | A_standard | 1/5 | -4.324 ± 0.204 | — | not judged (1 run) | 0.213 | 0 of 1 | — | 3.4 |
+| `A_005__A_034` | `gaff2` | A_standard | 1/5 | -3.910 ± 0.136 | — | not judged (1 run) | 0.274 | 0 of 1 | — | 2.5 |
+| `A_006__A_009` | `gaff2` | A_standard | 1/5 | -0.024 ± 0.172 | — | not judged (1 run) | 0.184 | 0 of 1 | — | 3.2 |
+| `A_007__A_014` | `gaff2` | A_standard | 1/5 | +1.025 ± 0.171 | — | not judged (1 run) | 0.283 | 0 of 1 | — | 2.8 |
+| `A_008__A_051` | `gaff2` | A_standard | 1/5 | +0.048 ± 0.178 | — | not judged (1 run) | 0.195 | 0 of 1 | — | 1.5 |
+| `A_010__A_038` | `gaff2` | A_standard | 1/5 | -2.428 ± 0.166 | — | not judged (1 run) | 0.169 | 0 of 1 | — | 2.0 |
+| `A_014__A_019` | `gaff2` | A_standard | 1/5 | -3.963 ± 0.804 | — | not judged (1 run) | 0.003 | 1 of 1 | — | 2.7 |
+| `A_015__A_020` | `gaff2` | A_standard | 1/5 | +1.200 ± 0.415 | — | not judged (1 run) | 0.041 | 0 of 1 | — | 2.3 |
+| `A_015__A_042` | `gaff2` | A_standard | 1/5 | +0.060 ± 0.259 | — | not judged (1 run) | 0.083 | 0 of 1 | — | 1.9 |
+| `A_020__A_050` | `gaff2` | A_standard | 1/5 | +3.607 ± 0.224 | — | not judged (1 run) | 0.091 | 0 of 1 | 1 of 1 | 0.6 |
+| `A_052__A_052_q2` | `gaff2` | C_heavy | 1/5 | -3.891 ± 0.604 | — | not judged (1 run) | 0.040 | 0 of 1 | — | 4.0 |
 
 ## Triangles
 
-None of the 36 triangles has all three edges finished in one force field yet.
+| triangle | FF | sum of ΔΔG | σ | closes |
+|---|---|---|---|---|
+| A_002 – A_020 – A_050 | `gaff2` | -0.794 | 0.417 | yes |
 
 ## Cost by tier
 
 | tier | edges | runs finished | hours per run | left |
 |---|---|---|---|---|
-| A_standard | 57 | 1/570 | 1.95 (plan) | 1110 GPU-h |
+| A_standard | 57 | 16/570 | 2.25 (measured on 15) | 1249 GPU-h |
 | B_extended | 28 | 0/280 | 3.20 (plan) | 896 GPU-h |
-| C_heavy | 23 | 0/230 | 6.50 (plan) | 1495 GPU-h |
+| C_heavy | 23 | 1/230 | 3.95 (measured on 1) | 905 GPU-h |
 
 ## Running on this machine
 
-- `A_001__A_017` `gaff2` r1
+- `A_035__A_053_S` `gaff2` r1
 
 <details>
 <summary><b>Not counted: 40 runs under earlier settings or made as protocol tests</b></summary>
