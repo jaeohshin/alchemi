@@ -1763,3 +1763,67 @@ production run finishes. And when r12
 restarts, its partial tree is still on gpfs (1150 files; the complex leg's
 `analyse.stdout` is from 04:06, so that leg had finished), which is the first
 thing to check: whether 09b resumes from the finished complex leg or redoes it.
+
+## 5v. Concurrency does not reproduce it either, and the one log that would have said why is deleted
+
+`cudabugG` (505467) ran `A_036__A_043`'s water `eq0.tpr` **twice at once** under
+one MPS daemon with production's `-pinoffset 0` and `-pinoffset 5`, repeated,
+then the same pair with no daemon. All six clients:
+
+```
+mps_pair:     clientA clean 20000 steps   clientB clean 20000 steps
+mps_pair_2:   clientA clean 20000 steps   clientB clean 20000 steps
+nomps_pair:   clientA clean 20000 steps   clientB clean 20000 steps
+```
+
+So concurrency is dead as a hypothesis too, and section 5t's table is now
+complete with every row cleared. The concurrency itself was real — the campaign
+log says so in its own words, `equilibration done in 23.1 min (2 end states
+concurrently)` — it simply is not sufficient to produce the fault.
+
+Fourteen client-runs across two nodes, both MPS conditions, single and paired,
+have failed to reproduce something that production hit three times. More
+isolated arms are not the next step; the thing to do is let the real campaign
+fail once more while recording what it refuses to record now.
+
+And there is a specific gap to close first. 09h sets
+`CUDA_MPS_LOG_DIRECTORY="${MPS_ROOT}/log"` and installs `trap cleanup EXIT`
+with `rm -rf "$MPS_ROOT"`. **The MPS server's own log is therefore deleted on
+the way out of every job, including every failing one.** The CUDA runtime error
+GROMACS prints is the client's view; the MPS server log is the only place the
+*server's* view of a client fault is written, and we have thrown away three
+copies of it. Preserving that directory is the single most informative change
+available, it alters no simulation parameter, and it is still an edit to 09h —
+so it is recorded here and in `notes/10` as a decision rather than made. A
+fourth attempt launched *before* that change would most likely fail in the same
+71 seconds and teach nothing, which is why none has been submitted.
+
+## 5w. The 200 ps arm's first real replicate, recorded but not yet judged
+
+`A_002__A_020:gaff2:r14` finished in **4h59m** on syn07 and is the first run in
+this arm whose switches genuinely lasted 200 ps: the mdp on the cluster reads
+`dt = 0.002, nsteps = 100000`, and `switch_ps`, `switch_ps_complex` and
+`switch_ps_water` are all 200, so the section 5n fix holds where the flag
+silently failed before.
+
+Against section 5m's scorable form, all four quantities move the way longer
+switches should move them:
+
+| quantity | baseline (50 ps) | r14 (200 ps) | |
+|---|---|---|---|
+| ddG | −0.639 (n=7) | **−0.605 ± 0.132** | 0.034 apart |
+| complex hysteresis | 17.14 ± 2.79 | **11.24** | 2.1σ lower |
+| complex crossings | 7.4 ± 2.61 | **11** | 1.4σ higher |
+| wall time | 2.351 ± 0.176 h | **4.983 h** | 2.12x |
+
+The work is also clean in a way the baseline often was not: no drift, stationary
+halves, and a JARZ top term of 35% and 48% on the complex legs against the 98–99%
+that made CGI and JARZ unquotable on `A_014__A_046`. Water-leg hysteresis is
+**2.35 kJ/mol** with 21 crossings.
+
+**This is not the arm's verdict.** r14 is one run of a two-run arm and `r13`
+(504023_1) is still switching at 5h15m. The standing rule is that no arm is
+judged on one of its two runs, and this arm in particular was registered after a
+defect that a single run had hidden. The numbers above are recorded so that r13
+is scored against a prediction already on paper rather than against a story
+assembled once both are in.
