@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Runs whose own edge_summary.json cannot say what they were.",
+    "A run should describe itself -- 09b records the switch length, the",
+    "equilibration length, the switch count, the state-B minimisation, the",
+    "frame discard and (from 2026-12-24) any pocket-water placement. This file",
+    "is only for runs finished before the summary learned to record the thing",
+    "that set them apart. Each entry names its evidence, because the label is",
+    "typed and everything else in the status is read from disk.",
+    "Read by scripts/09j_aggregate_replicates.py (off_plan)."
+  ],
+  "runs": {
+    "A_018__A_035:gaff2:r11": {
+      "label": "pocket water placed at site C1 (test)",
+      "evidence": "logs/campaign/A_018__A_035_gaff2_r11.log on /gpfs: 09a was called with --place-site-water C1. Verdict in notes/04_evidence_and_verdicts.md section 6b."
+    },
+    "A_018__A_035:gaff2:r12": {
+      "label": "pocket water placed at site C1 (test)",
+      "evidence": "logs/campaign/A_018__A_035_gaff2_r12.log on /gpfs: same flag. Of 669 campaign logs searched on 2026-12-24, these two are the only ones that carry it."
+    }
+  }
+}

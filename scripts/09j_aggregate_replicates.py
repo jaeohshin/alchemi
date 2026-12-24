@@ -73,12 +73,73 @@ def off_plan(edge: str, s: dict) -> list[str]:
     got_sw = s.get("switch_ps")
     if want_sw is not None and got_sw is not None and int(got_sw) != want_sw:
         out.append(f"switch {got_sw} ps (plan {want_sw})")
+    want_n = int(row["n_switches"]) if row.get("n_switches") else None
+    got_n = s.get("n_switches")
+    if want_n is not None and got_n is not None and int(got_n) != want_n:
+        out.append(f"{got_n} switches (plan {want_n})")
+    # State-B minimisation is the planned protocol since 2026-12-24 (09a's
+    # default), so the test is the reverse of what it was: until that day a
+    # run WITH it was the treatment arm, and now a run WITHOUT it is the
+    # earlier protocol. Left as it was, every production run from here on
+    # would have been set aside as a treatment and the old runs quoted as the
+    # edge.
     arm = s.get("state_b_minimised")
     if arm is None:
         out.append("arm unknown (no state_b_minimised; run 09q --apply)")
-    elif arm:
-        out.append("--minimise-end-states")
+    elif not arm:
+        out.append("no state-B minimisation (protocol before 2026-12-24)")
+    if s.get("site_water"):
+        out.append(f"pocket water placed at site {s['site_water']} (test)")
+    label = run_label(s)
+    if label:
+        out.append(label)
+    frac = discard_fraction(s)
+    if frac is None:
+        out.append("frame discard not recorded (run predates 2026-12-24)")
+    elif abs(frac - PLAN_DISCARD) > 0.02:
+        out.append(f"frames taken after the first {frac:.0%} "
+                   f"(plan {PLAN_DISCARD:.0%})")
     return out
+
+
+def run_label(s: dict) -> str | None:
+    """A typed label for a run that cannot describe itself, or None.
+
+    configs/run_labels.json, and that file says why it exists.
+    """
+    try:
+        runs = json.loads((ROOT / "configs" / "run_labels.json").read_text())["runs"]
+        return runs[f"{s['edge_id']}:{s['ff']}:r{s['replicate']}"]["label"]
+    except Exception:
+        return None
+
+
+# The share of the end-state trajectory discarded before the first frame.
+# 09b computes it as nsteps * 2 // 3 // n_frames; this is the same third.
+PLAN_DISCARD = 1.0 / 3.0
+
+
+def discard_fraction(s: dict) -> float | None:
+    """What a run discarded: from its summary, else from the run directory.
+
+    Runs finished by a 09b older than 2026-12-24 have no such field. Where the
+    run directory still holds eq0.params.json the number is recovered from it;
+    a run collected from the cluster without one stays unknown.
+    """
+    frac = s.get("frame_discard_fraction")
+    if frac is not None:
+        return float(frac)
+    try:
+        run = RUN_ROOT / s["edge_id"] / s["ff"] / f"r{s['replicate']}"
+    except KeyError:
+        return None
+    for leg in ("complex", "water"):
+        try:
+            d = json.loads((run / leg / "eq0.params.json").read_text())
+            return 1.0 - d["nstframe"] * d["n_frames"] / d["nsteps"]
+        except Exception:
+            continue
+    return None
 
 
 def aggregate(edge: str, ff: str) -> dict | None:

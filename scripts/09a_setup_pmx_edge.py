@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import shutil
 import subprocess
@@ -367,6 +368,12 @@ def setup_leg(edge: dict, ff: str, leg: str, force: bool,
              "--gro", str(work / "solvated.gro"), "--site", place_site_water])
         if rc not in (0, 3):
             raise SystemExit(f"09t failed with {rc}; refusing to build on it")
+        # Leave a record the run summary can pick up. The two runs that used
+        # this option before 2026-12-24 (A_018__A_035 r11 and r12) carry no
+        # trace of it in their own files; the only evidence is a command line
+        # in a campaign log on the computing site.
+        (work / "site_water.json").write_text(json.dumps(
+            {"site": place_site_water, "09t_exit_code": rc}) + "\n")
 
     run_gmx(["grompp", "-f", str(CFG_DIR / "ions.mdp"), "-c", "solvated.gro",
              "-p", "topol.top", "-o", "ions.tpr", "-maxwarn", "2"], cwd=work)

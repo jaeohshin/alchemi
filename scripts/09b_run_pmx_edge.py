@@ -743,6 +743,32 @@ def assess(summary: dict, results: dict) -> dict:
     }
 
 
+def frame_discard_fraction(run_dir: Path) -> float | None:
+    """Fraction of the equilibration before the first extracted frame.
+
+    From eq0.params.json of the complex leg (the water leg if there is no
+    complex one): 1 - nstframe * n_frames / nsteps. None if it cannot be read.
+    Never raises -- it describes a result that already exists and must not be
+    able to lose it.
+    """
+    for leg in ("complex", "water"):
+        try:
+            d = json.loads((run_dir / leg / "eq0.params.json").read_text())
+            return round(1.0 - d["nstframe"] * d["n_frames"] / d["nsteps"], 3)
+        except Exception:
+            continue
+    return None
+
+
+def site_water(run_dir: Path) -> str | None:
+    """The site 09a placed a pocket water at, from the marker it leaves."""
+    try:
+        return json.loads(
+            (run_dir / "complex" / "site_water.json").read_text())["site"]
+    except Exception:
+        return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge", required=True)
@@ -907,6 +933,17 @@ def main() -> None:
         "state_b_minimised": int(any(
             (RUN_ROOT / args.edge / args.ff / f"r{args.replicate}" / leg
              / "em1.gro").exists() for leg in ("complex", "water"))),
+        # The share of each end-state trajectory thrown away before the first
+        # frame is taken, read back from what the equilibration actually used.
+        # It changed from 0.20 to 1/3 on 2026-12-24 and nothing in a summary
+        # said which a run had: for tiers B and C the switch count did not
+        # change with it, so the two protocols were indistinguishable. Same
+        # failure as state_b_minimised above, caught before it cost anything.
+        "frame_discard_fraction": frame_discard_fraction(
+            RUN_ROOT / args.edge / args.ff / f"r{args.replicate}"),
+        # The pocket water 09a placed, if it placed one; None otherwise.
+        "site_water": site_water(
+            RUN_ROOT / args.edge / args.ff / f"r{args.replicate}"),
         # Recorded so that wall times are only ever compared like with like: the
         # tier-A pilot switched serially and cost 3x what the MPS pipeline does.
         "par": args.par, "ntomp": args.ntomp, "eq_ntomp": args.eq_ntomp,

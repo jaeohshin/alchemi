@@ -478,6 +478,10 @@ def run_one(job: dict, state: dict, opts: argparse.Namespace) -> bool:
                 step("09e_check_finite_size.py", common, log)
                 step("09j_aggregate_replicates.py",
                      ["--edge", edge, "--ff", ff], log)
+                # Refresh README.md, STATUS.md and the day's history row, so
+                # the status follows the runs without anyone running it. On
+                # the clusters this writes nothing (10 says why).
+                step("10_status.py", [], log)
     except KeyboardInterrupt:
         # step() has already stopped the process group and waited for it, so
         # by here nothing of this run is still writing and the lock is safe to
