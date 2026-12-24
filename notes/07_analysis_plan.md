@@ -2017,3 +2017,60 @@ last night: *lengthen `equil_ns`, not the switches*.
 bars whatever the switch length; by 09m's own calibration BAR stays honest that
 far out but its error grows fast. January's budget for those edges belongs in
 replicates, not in switch picoseconds.
+
+## 6b. B1 VERDICT — the placement changes nothing detectable, controls nothing, and was tested on the worst possible edge
+
+`A_018__A_035:gaff2:r3` finished in 425 min at **BAR −1.807 ± 0.518**,
+completing the no-water arm. All five runs, with C1's final-frame occupancy
+(`*` = within 1.6 Å, `>3.0 Å` = empty):
+
+| run | arm | ddG | eq0 | eq1 |
+|---|---|---|---|---|
+| r1 | no water | −0.586 ± 0.474 | 1.47* | **5.93 empty** |
+| r2 | no water | −2.087 ± 0.676 | 1.20* | **5.87 empty** |
+| r3 | no water | −1.807 ± 0.518 | 2.16 | 1.38* |
+| r11 | water placed | +1.632 ± 0.759 | 1.62 | **6.49 empty** |
+| r12 | water placed | −0.774 ± 0.395 | 1.38* | 1.11* |
+
+**The numbers.** No water: mean **−1.493**, SD 0.798 (n=3). Water placed: mean
+**+0.429**, SD 1.701 (n=2). Difference **+1.922 ± 1.288 = 1.49σ** — not
+resolvable. And the placement **more than doubled the replicate scatter**: SD
+ratio **2.13x**.
+
+**The placement does not control what it was for.** It was introduced because r1
+showed the site occupied in eq0 and empty in eq1 — an occupancy mismatch between
+the end states. With the water placed, r11 split anyway (6.49 Å in eq1).
+Without it placed, bulk water entered the site in eq0 and left by eq1 in **two
+of three** runs, and r3 avoided the split with no help at all. So C1's occupancy
+is a sampling lottery either way, 2 of 3 against 1 of 2, and placing a molecule
+there does not decide it.
+
+**A hypothesis of mine, tested and dropped.** Section 5x recorded that ddG might
+track whether the water *stayed* rather than whether it was placed, on the
+strength of r12 sitting 0.19 from r1. With all five runs classified by
+occupancy symmetry instead of by arm, it fails outright: the asymmetric group
+(r1, r2, r11) spans **3.719 kcal/mol**, far more than its 0.943 separation from
+the symmetric group. Two things were wrong with the original version — r1 turned
+out to be the outlier of its own arm once r3 landed, so matching it was matching
+noise; and r2 is asymmetric yet sits at −2.087, nowhere near r11's +1.632. The
+pattern is withdrawn.
+
+**Why this test could not have worked.** `A_018__A_035` holds the **two
+worst-overlap legs in the entire dataset** — hysteresis 87.05 and 80.05 kJ/mol
+with zero transitions crossing ΔG (§6a's table), against a median of 31.7. Its
+own BAR error bars run 0.40–0.76 kcal/mol and its replicate scatter is set by
+that dissipation, not by one water molecule. A 1–2 kcal/mol effect is under the
+noise floor here by construction. Choosing a C_heavy charge bridge for a
+sensitivity test was the error; it was picked because the C1 site matters most
+there, which is a reason to care about the answer and not a reason to measure
+it there.
+
+**Verdict: this test cannot answer B1.** What it does establish is narrower and
+still useful — the placement bought no measurable accuracy, cost over twice the
+replicate scatter, and failed to control site occupancy. On that evidence the
+default stays **"leave it out and say so in the write-up"**, not because
+placement is proven wrong but because nothing recommends it. If B1 matters for
+the submission, the re-test is: a **low-dissipation edge** (`A_002__A_020`, 11–20
+kJ/mol, 5–11 crossings), **three replicates per arm**, and **`--keep-raw`** so
+occupancy is counted over frames rather than at one, with the outcome
+pre-registered as occupancy-conditioned ddG.
