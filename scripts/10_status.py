@@ -252,7 +252,10 @@ def replicate_verdict(vals: list[float], pol: dict) -> tuple[float | None, str]:
     if n >= 2:
         move = abs(sum(vals) / n - sum(vals[:-1]) / (n - 1))
     if n < floor:
-        return move, f"needs {floor - n} more"
+        # Not a demand for more runs: since 2026-12-24 the whole network runs
+        # once before anything is repeated, and replicates then go where the
+        # first pass says they are needed (notes/05 section 11, P4).
+        return move, f"not judged ({n} run{'s' if n > 1 else ''})"
     if move is not None and move < thr:
         return move, "settled"
     if n < cap:

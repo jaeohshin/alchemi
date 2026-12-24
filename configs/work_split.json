@@ -22,13 +22,15 @@
     "and the insurance argument points the other way. Changing it is a campaign",
     "scope decision, not a sync fix, so it is left alone and recorded here.",
     "",
-    "2026-12-24: raised from 3 replicates to 5. Replicate count is the one lever independent groups agree on -- Wan 2023 measure 0.38 kcal/mol mean movement from replica 1 to 2 (1.31 worst case) and 0.19 from 5 to 6; Vassaux 2021 find predictions 5x more uncertain without ensemble averaging; Pushkaran 2025, independently, that reproducibility depends more on replica count than on trajectory length; Aldeghi 2018 that the sqrt(N) scaling of repeats beats tuning the other knobs. Replicates 4 and 5 leave the exempt list and go to gpfs, the larger pool. The assignment warning above still stands and is still not fixed here."
+    "2026-12-24: raised from 3 replicates to 5. Replicate count is the one lever independent groups agree on -- Wan 2023 measure 0.38 kcal/mol mean movement from replica 1 to 2 (1.31 worst case) and 0.19 from 5 to 6; Vassaux 2021 find predictions 5x more uncertain without ensemble averaging; Pushkaran 2025, independently, that reproducibility depends more on replica count than on trajectory length; Aldeghi 2018 that the sqrt(N) scaling of repeats beats tuning the other knobs. Replicates 4 and 5 leave the exempt list and go to gpfs, the larger pool. The assignment warning above still stands and is still not fixed here.",
+    "2026-12-24, later: replicate 1 is no longer the desktop's alone. The user decided the whole network runs once before anything is repeated (notes/05 section 11, P4): gaff2 first, then openff230, then replicates by need. The desktop cannot finish a pass by itself in time (about 350 GPU-h per force field on one GPU), so the clusters take part of replicate 1 as soon as they are free. Within a replicate the two pools are kept apart by explicit edge lists (09g --only on the desktop, the job list given to 09h_ada_edge.sbatch on the clusters), because locks do not reach across the two filesystems. This resolves the 'probably now backwards' warning above. 09q still never merges a run both pools computed."
   ],
   "replicates": {
     "desktop": [
       1
     ],
     "gpfs": [
+      1,
       2,
       3,
       4,

@@ -618,25 +618,54 @@ never waits for a human until the ladder is exhausted.
 
 ---
 
-### P4 — How many replicates an edge gets
+### P4 — In what order the work is done, and how many replicates an edge gets
 
-**Core idea.** Stop adding replicates when one more stops moving the answer,
-with a floor of 3 and a cap of 5. Edges that are still moving at the cap are
-flagged, not silently accepted.
+**Core idea.** Run the **whole network once** before repeating anything. Then
+spend replicates where the first pass says they are needed, most doubtful edge
+first, for as long as the budget lasts. An edge stops getting replicates when
+one more stops moving its answer, and never gets more than 5.
+
+*Revised 2026-12-24 at the user's decision, the day it came into force. The
+first version gave every edge a floor of 3 replicates. The objection: the
+challenge scores a ranking of 50 compounds, and a campaign that repeats some
+edges five times while others have never run has no ranking at all.*
 
 **Detail.**
 
+- **Order of work.** Every site works on the same step; a step is shared out
+  between the desktop and the clusters by explicit lists of edges, so that no
+  run is made twice.
+  1. The whole network once in **gaff2** (108 runs). From here on there is a
+     complete ranking and every cycle closes in one force field.
+  2. The whole network once in **openff230** (108 runs).
+  3. Further replicates, one edge at a time, in this order of priority:
+     edges named by a cycle that does not close (P5); edges carrying the
+     low-overlap warning (P2); then by how far the two force fields disagree;
+     then by the size of the run's own error. No thresholds on the last two —
+     they are a ranking, and the budget decides how far down it goes.
+  4. With what budget is left, a second replicate for every remaining edge.
+- **What one pass can and cannot tell.** It can show a cycle that does not
+  close, a low overlap, a disagreement between force fields, a large error
+  bar. It cannot show replicate-to-replicate movement, which needs two runs.
+  An edge that looks unremarkable after one run has not been shown to be
+  converged.
 - **Measure.** `|ΔΔG(n) − ΔΔG(n−1)|` in kcal/mol, where `ΔΔG(n)` is the mean
   over the first n replicates.
-- **Thresholds.** Floor **n = 3**. Stop when the change is **< 0.20 kcal/mol**.
-  Cap **n = 5**. An edge still moving by **> 0.20** at n = 5 is flagged
-  `unconverged` and carried into the submission with that flag, not dropped.
+- **Thresholds.** An edge is **settled** at **n ≥ 3** with a change **< 0.20
+  kcal/mol**. Cap **n = 5**. An edge still moving by **> 0.20** at n = 5 is
+  flagged `unconverged`. An edge with 1 or 2 replicates is **not judged**: it
+  is carried into a submission with its replicate count beside it, neither
+  trusted nor dropped.
 - **Aggregate stop.** More than **20 %** of edges reach the cap still moving →
   halt and page.
 - **Grounding.** Wan 2023 measured the movement directly: replica 1 → 2 moves
   ΔG by **0.38 kcal/mol** on average (0.07 for JNK1, **1.31** for BACE_scaff),
   and 5 → 6 by **0.19**, with 10 of 14 systems below that and all but one below
-  0.42. Our 0.20 is their 5→6 figure. Their worst system, BACE_scaff, needed
+  0.42. Our 0.20 is their 5→6 figure. Those same numbers are why an edge with
+  one run is labelled *not judged* and not treated as an answer: "A single
+  replica is shown to be unreliable." The cost is why the floor of 3 for every
+  edge was given up: three passes are about 2100 GPU-h against roughly 700
+  for one, and only the one is certain to fit before 2027-01-15. Their worst system, BACE_scaff, needed
   **12 replicas** to fall under 0.42 — which is why an edge at the cap is
   flagged rather than treated as converged. Vassaux et al., JCTC (2021) find
   predictions **5× more uncertain** without ensemble averaging; Pushkaran et
@@ -685,17 +714,21 @@ submission cooldown built in.
 - **Thresholds.** Freeze at **deadline − 72 h**: no new runs start; running
   runs finish. Assemble and validate at **deadline − 48 h**, which is the
   challenge's own submission cooldown, so a failed validation still leaves one
-  attempt. Assemble from the largest **complete replicate-major prefix** —
-  every edge at n, never a network where some edges have 5 replicates and
-  others 1.
+  attempt. Assemble from **every edge's runs under the current settings**,
+  whatever their number, provided the network is complete — every edge has at
+  least one. Replicate counts are uneven by design (P4): each edge is reported
+  with its own count and its own error. *Until 2026-12-24 this required a
+  complete replicate-major prefix, every edge at the same n; P4's order of
+  work replaced that.*
 - **Dates.** Intermediate leaderboard **deadline 2027-01-15** (released
   2027-01-25). Final **deadline 2027-03-25 23:59 UTC**. A live leaderboard
   scores a 24/50 subset continuously with a 48 h cooldown and should be used
   for feedback before 2027-01-15 (`notes/02_challenge_and_network.md`).
-- **Aggregate stop.** If the complete prefix at freeze is **n < 3**, page
-  before submitting: the literature above says a 1- or 2-replicate submission
-  carries roughly 0.4 kcal/mol of avoidable noise and will not tell us what we
-  want to learn from the leaderboard.
+- **Aggregate stop.** If at freeze the network is **not complete in at least
+  one force field**, page before submitting: there is no ranking to submit.
+  A complete network where most edges have one run can be submitted, with the
+  knowledge that a single run carries roughly 0.4 kcal/mol of noise that
+  replicates would have removed.
 - **Grounding.** `09g` already orders the campaign replicate-major, for this
   reason: "A complete network at n=1 closes all 54 cycles and can be submitted;
   a third of the network at n=3 cannot."
@@ -757,7 +790,8 @@ that cannot be undone.
 | P2 | > 30 % edges warned → stop | ours |
 | P3 | ladder entry needs an outcome failure (P4 or P5) | ours |
 | P4 | 0.20 kcal/mol stopping rule | **published** (Wan 2023, 5→6) |
-| P4 | floor 3, cap 5 | ours, consistent with the literature's "ensembles required" |
+| P4 | whole network once, then replicates by need | ours (user decision 2026-12-24) |
+| P4 | settled needs n ≥ 3; cap 5 | ours, consistent with the literature's "ensembles required" |
 | P5 | 2 σ cycle tolerance | ours |
 | P1 | 2 retries, 3 failures per node, 10 % in 24 h | ours, operational |
 | P6 | freeze at −72 h, assemble at −48 h | −48 h is the challenge's cooldown |
