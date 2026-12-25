@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-25 05:00 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**38 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**88 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -12,65 +12,137 @@ Generated 2026-12-25 05:00 by `scripts/10_status.py` from the files on disk. Do 
 |---|---|---|---|---|---|---|---|---|---|---|
 | `A_001__A_017` | `gaff2` | A_standard | 1/5 | -4.316 ± 0.393 | — | not judged (1 run) | 0.014 | 0 of 1 | — | 1.1 |
 | `A_002__A_020` | `gaff2` | A_standard | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.279 | 0 of 1 | 0 of 1 | 1.1 |
-| `A_002__A_023` | `gaff2` | A_standard | 1/5 | -0.975 ± 0.169 | — | not judged (1 run) | 0.183 | 0 of 1 | — | 2.1 |
-| `A_002__A_050` | `gaff2` | A_standard | 1/5 | +3.576 ± 0.314 | — | not judged (1 run) | 0.064 | 0 of 1 | 0 of 1 | 1.6 |
-| `A_004__A_040` | `gaff2` | A_standard | 1/5 | -0.588 ± 0.207 | — | not judged (1 run) | 0.171 | 0 of 1 | — | 3.0 |
-| `A_005__A_029` | `gaff2` | A_standard | 1/5 | -4.008 ± 0.201 | — | not judged (1 run) | 0.115 | 0 of 1 | — | 2.5 |
-| `A_005__A_033` | `gaff2` | A_standard | 1/5 | -4.324 ± 0.204 | — | not judged (1 run) | 0.213 | 0 of 1 | — | 3.4 |
-| `A_005__A_034` | `gaff2` | A_standard | 1/5 | -3.910 ± 0.136 | — | not judged (1 run) | 0.274 | 0 of 1 | — | 2.5 |
+| `A_002__A_023` | `gaff2` | A_standard | 1/5 | -0.975 ± 0.169 | — | not judged (1 run) | 0.183 | 0 of 1 | 0 of 1 | 2.1 |
+| `A_002__A_050` | `gaff2` | A_standard | 1/5 | +3.576 ± 0.314 | — | not judged (1 run) | 0.064 | 0 of 1 | 0 of 2 | 1.6 |
+| `A_004__A_012` | `gaff2` | B_extended | 1/5 | +0.194 ± 0.337 | — | not judged (1 run) | 0.060 | 0 of 1 | 1 of 2 | 3.6 |
+| `A_004__A_030` | `gaff2` | B_extended | 1/5 | -0.868 ± 0.377 | — | not judged (1 run) | 0.028 | 0 of 1 | 0 of 1 | 3.5 |
+| `A_004__A_040` | `gaff2` | A_standard | 1/5 | -0.588 ± 0.207 | — | not judged (1 run) | 0.171 | 0 of 1 | 1 of 1 | 3.0 |
+| `A_005__A_029` | `gaff2` | A_standard | 1/5 | -4.008 ± 0.201 | — | not judged (1 run) | 0.115 | 0 of 1 | 1 of 2 | 2.5 |
+| `A_005__A_033` | `gaff2` | A_standard | 1/5 | -4.324 ± 0.204 | — | not judged (1 run) | 0.213 | 0 of 1 | 0 of 1 | 3.4 |
+| `A_005__A_034` | `gaff2` | A_standard | 1/5 | -3.910 ± 0.136 | — | not judged (1 run) | 0.274 | 0 of 1 | 1 of 1 | 2.5 |
 | `A_006__A_009` | `gaff2` | A_standard | 1/5 | -0.024 ± 0.172 | — | not judged (1 run) | 0.184 | 0 of 1 | — | 3.2 |
+| `A_006__A_021` | `gaff2` | B_extended | 1/5 | -1.410 ± 0.225 | — | not judged (1 run) | 0.191 | 0 of 1 | 0 of 1 | 2.8 |
+| `A_006__A_032` | `gaff2` | B_extended | 1/5 | -3.286 ± 0.436 | — | not judged (1 run) | 0.077 | 0 of 1 | 0 of 1 | 4.1 |
 | `A_007__A_014` | `gaff2` | A_standard | 1/5 | +1.025 ± 0.171 | — | not judged (1 run) | 0.283 | 0 of 1 | — | 2.8 |
+| `A_007__A_031` | `gaff2` | B_extended | 1/5 | -2.290 ± 0.227 | — | not judged (1 run) | 0.180 | 0 of 1 | 1 of 1 | 3.9 |
+| `A_007__A_037` | `gaff2` | B_extended | 1/5 | +0.602 ± 0.268 | — | not judged (1 run) | 0.154 | 0 of 1 | 1 of 1 | 2.7 |
+| `A_008__A_028` | `gaff2` | B_extended | 1/5 | -2.765 ± 0.205 | — | not judged (1 run) | 0.113 | 0 of 1 | 1 of 1 | 3.3 |
+| `A_008__A_044` | `gaff2` | B_extended | 1/5 | -1.532 ± 0.240 | — | not judged (1 run) | 0.174 | 0 of 1 | 1 of 1 | 3.8 |
 | `A_008__A_051` | `gaff2` | A_standard | 1/5 | +0.048 ± 0.178 | — | not judged (1 run) | 0.195 | 0 of 1 | — | 1.5 |
+| `A_009__A_036` | `gaff2` | B_extended | 1/5 | -0.547 ± 0.240 | — | not judged (1 run) | 0.130 | 0 of 1 | 0 of 1 | 4.1 |
+| `A_009__A_039` | `gaff2` | B_extended | 1/5 | -0.736 ± 0.265 | — | not judged (1 run) | 0.157 | 0 of 1 | 0 of 1 | 2.7 |
 | `A_010__A_038` | `gaff2` | A_standard | 1/5 | -2.428 ± 0.166 | — | not judged (1 run) | 0.169 | 0 of 1 | — | 2.0 |
+| `A_012__A_030` | `gaff2` | B_extended | 1/5 | -2.292 ± 0.216 | — | not judged (1 run) | 0.179 | 0 of 1 | 0 of 1 | 3.8 |
+| `A_012__A_040` | `gaff2` | B_extended | 1/5 | -1.410 ± 0.241 | — | not judged (1 run) | 0.130 | 0 of 1 | 1 of 1 | 3.7 |
 | `A_014__A_019` | `gaff2` | A_standard | 1/5 | -3.963 ± 0.804 | — | not judged (1 run) | 0.003 | 1 of 1 | 0 of 1 | 2.7 |
+| `A_014__A_044` | `gaff2` | B_extended | 1/5 | -4.173 ± 0.531 | — | not judged (1 run) | 0.017 | 0 of 1 | — | 2.3 |
 | `A_014__A_046` | `gaff2` | A_standard | 1/5 | -0.370 ± 0.198 | — | not judged (1 run) | 0.201 | 0 of 1 | 0 of 1 | 2.9 |
 | `A_015__A_020` | `gaff2` | A_standard | 1/5 | +1.200 ± 0.415 | — | not judged (1 run) | 0.041 | 0 of 1 | 1 of 2 | 2.3 |
-| `A_015__A_042` | `gaff2` | A_standard | 1/5 | +0.060 ± 0.259 | — | not judged (1 run) | 0.083 | 0 of 1 | 0 of 1 | 1.9 |
-| `A_015__A_044` | `gaff2` | A_standard | 1/5 | +0.939 ± 3.532 | — | not judged (1 run) | 0.002 | 1 of 1 | 1 of 1 | 2.7 |
+| `A_015__A_042` | `gaff2` | A_standard | 1/5 | +0.060 ± 0.259 | — | not judged (1 run) | 0.083 | 0 of 1 | 1 of 2 | 1.9 |
+| `A_015__A_044` | `gaff2` | A_standard | 1/5 | +0.939 ± 3.532 | — | not judged (1 run) | 0.002 | 1 of 1 | 2 of 2 | 2.7 |
 | `A_016__A_020` | `gaff2` | A_standard | 1/5 | +0.148 ± 0.272 | — | not judged (1 run) | 0.291 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_016__A_026` | `gaff2` | A_standard | 1/5 | +0.939 ± 0.187 | — | not judged (1 run) | 0.107 | 0 of 1 | 1 of 1 | 3.0 |
-| `A_018__A_033` | `gaff2` | A_standard | 1/5 | +0.913 ± 0.333 | — | not judged (1 run) | 0.023 | 0 of 1 | — | 1.9 |
+| `A_018__A_033` | `gaff2` | A_standard | 1/5 | +0.913 ± 0.333 | — | not judged (1 run) | 0.023 | 0 of 1 | 0 of 1 | 1.9 |
 | `A_018__A_034` | `gaff2` | A_standard | 1/5 | +0.100 ± 0.179 | — | not judged (1 run) | 0.198 | 0 of 1 | — | 1.6 |
-| `A_018__A_052` | `gaff2` | A_standard | 1/5 | -0.170 ± 0.222 | — | not judged (1 run) | 0.237 | 0 of 1 | — | 2.5 |
+| `A_018__A_052` | `gaff2` | A_standard | 1/5 | -0.170 ± 0.222 | — | not judged (1 run) | 0.237 | 0 of 1 | 0 of 1 | 2.5 |
 | `A_019__A_046` | `gaff2` | A_standard | 1/5 | +0.667 ± 0.357 | — | not judged (1 run) | 0.079 | 0 of 1 | 0 of 1 | 2.6 |
+| `A_020__A_025` | `gaff2` | B_extended | 1/5 | +1.111 ± 2.289 | — | not judged (1 run) | 0.008 | 1 of 1 | — | 3.6 |
 | `A_020__A_026` | `gaff2` | A_standard | 1/5 | +0.982 ± 0.315 | — | not judged (1 run) | 0.043 | 0 of 1 | 1 of 1 | 2.5 |
-| `A_020__A_028` | `gaff2` | A_standard | 1/5 | -0.189 ± 0.350 | — | not judged (1 run) | 0.032 | 0 of 1 | — | 2.7 |
-| `A_020__A_042` | `gaff2` | A_standard | 1/5 | +3.282 ± 1.164 | — | not judged (1 run) | 0.001 | 1 of 1 | 0 of 1 | 1.8 |
-| `A_020__A_044` | `gaff2` | A_standard | 1/5 | -1.609 ± 0.146 | — | not judged (1 run) | 0.296 | 0 of 1 | 1 of 1 | 3.1 |
-| `A_020__A_050` | `gaff2` | A_standard | 2/5 | +3.184 ± 0.423 | 0.423 | not judged (2 runs) | 0.066 | 0 of 2 | 0 of 1 | 3.7 |
+| `A_020__A_028` | `gaff2` | A_standard | 1/5 | -0.189 ± 0.350 | — | not judged (1 run) | 0.032 | 0 of 1 | 0 of 1 | 2.7 |
+| `A_020__A_042` | `gaff2` | A_standard | 1/5 | +3.282 ± 1.164 | — | not judged (1 run) | 0.001 | 1 of 1 | 0 of 2 | 1.8 |
+| `A_020__A_044` | `gaff2` | A_standard | 1/5 | -1.609 ± 0.146 | — | not judged (1 run) | 0.296 | 0 of 1 | 1 of 4 | 3.1 |
+| `A_020__A_050` | `gaff2` | A_standard | 2/5 | +3.184 ± 0.423 | 0.423 | not judged (2 runs) | 0.066 | 0 of 2 | 0 of 2 | 3.7 |
 | `A_020__A_054` | `gaff2` | A_standard | 1/5 | -0.521 ± 0.177 | — | not judged (1 run) | 0.191 | 0 of 1 | — | 1.6 |
-| `A_021__A_032` | `gaff2` | A_standard | 1/5 | +1.130 ± 0.237 | — | not judged (1 run) | 0.115 | 0 of 1 | — | 1.9 |
+| `A_021__A_032` | `gaff2` | A_standard | 1/5 | +1.130 ± 0.237 | — | not judged (1 run) | 0.115 | 0 of 1 | 0 of 3 | 1.9 |
 | `A_021__A_036` | `gaff2` | A_standard | 1/5 | +0.430 ± 0.176 | — | not judged (1 run) | 0.183 | 0 of 1 | — | 2.5 |
-| `A_021__A_044` | `gaff2` | A_standard | 1/5 | -0.767 ± 0.518 | — | not judged (1 run) | 0.036 | 0 of 1 | — | 2.4 |
-| `A_021__A_047` | `gaff2` | A_standard | 1/5 | +0.272 ± 0.276 | — | not judged (1 run) | 0.118 | 0 of 1 | — | 1.7 |
+| `A_021__A_044` | `gaff2` | A_standard | 1/5 | -0.767 ± 0.518 | — | not judged (1 run) | 0.036 | 0 of 1 | 0 of 1 | 2.4 |
+| `A_021__A_047` | `gaff2` | A_standard | 1/5 | +0.272 ± 0.276 | — | not judged (1 run) | 0.118 | 0 of 1 | 0 of 1 | 1.7 |
+| `A_022_R__A_031` | `gaff2` | B_extended | 1/5 | -1.025 ± 0.192 | — | not judged (1 run) | 0.234 | 0 of 1 | — | 2.4 |
 | `A_022_R__A_041_R` | `gaff2` | A_standard | 1/5 | +0.882 ± 0.274 | — | not judged (1 run) | 0.058 | 0 of 1 | — | 2.5 |
+| `A_022_S__A_031` | `gaff2` | B_extended | 1/5 | -2.029 ± 0.155 | — | not judged (1 run) | 0.248 | 0 of 1 | — | 3.8 |
 | `A_022_S__A_041_S` | `gaff2` | A_standard | 1/5 | +0.483 ± 0.252 | — | not judged (1 run) | 0.083 | 0 of 1 | — | 2.4 |
+| `A_023__A_037` | `gaff2` | B_extended | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.288 | 0 of 1 | — | 3.9 |
+| `A_023__A_050` | `gaff2` | A_standard | 1/5 | +0.980 ± 0.256 | — | not judged (1 run) | 0.062 | 0 of 1 | 0 of 1 | 2.9 |
+| `A_025__A_043` | `gaff2` | A_standard | 1/5 | -0.913 ± 0.224 | — | not judged (1 run) | 0.120 | 0 of 1 | — | 1.9 |
+| `A_025__A_046` | `gaff2` | B_extended | 1/5 | +0.719 ± 1.015 | — | not judged (1 run) | 0.021 | 0 of 1 | — | 4.2 |
+| `A_027__A_035` | `gaff2` | A_standard | 1/5 | +0.344 ± 0.274 | — | not judged (1 run) | 0.170 | 0 of 1 | 2 of 2 | 2.7 |
+| `A_027__A_048` | `gaff2` | A_standard | 1/5 | +0.956 ± 0.989 | — | not judged (1 run) | 0.003 | 1 of 1 | 2 of 2 | 1.7 |
+| `A_027__A_052_q2` | `gaff2` | B_extended | 1/5 | +7.034 ± 5.065 | — | not judged (1 run) | 0.000 | 1 of 1 | 2 of 2 | 3.0 |
+| `A_027_q1__A_029` | `gaff2` | A_standard | 1/5 | +0.746 ± 0.360 | — | not judged (1 run) | 0.036 | 0 of 1 | 1 of 1 | 2.5 |
+| `A_027_q1__A_031` | `gaff2` | B_extended | 1/5 | -1.401 ± 1.941 | — | not judged (1 run) | 0.000 | 1 of 1 | 1 of 1 | 2.4 |
+| `A_027_q1__A_034` | `gaff2` | A_standard | 1/5 | +1.202 ± 0.745 | — | not judged (1 run) | 0.004 | 1 of 1 | 1 of 1 | 2.6 |
+| `A_027_q1__A_054` | `gaff2` | A_standard | 1/5 | -1.133 ± 0.414 | — | not judged (1 run) | 0.025 | 0 of 1 | 1 of 1 | 2.7 |
+| `A_028__A_044` | `gaff2` | A_standard | 1/5 | +0.705 ± 0.334 | — | not judged (1 run) | 0.105 | 0 of 1 | 1 of 2 | 2.4 |
+| `A_029__A_033` | `gaff2` | A_standard | 1/5 | +3.848 ± 0.629 | — | not judged (1 run) | 0.020 | 0 of 1 | 0 of 1 | 1.7 |
+| `A_029__A_034` | `gaff2` | A_standard | 1/5 | +0.127 ± 0.128 | — | not judged (1 run) | 0.334 | 0 of 1 | 2 of 2 | 1.8 |
+| `A_031__A_037` | `gaff2` | A_standard | 1/5 | +2.139 ± 0.259 | — | not judged (1 run) | 0.157 | 0 of 1 | 1 of 1 | 2.5 |
+| `A_031__A_054` | `gaff2` | A_standard | 1/5 | +0.598 ± 0.340 | — | not judged (1 run) | 0.070 | 0 of 1 | 1 of 1 | 2.4 |
+| `A_032__A_044` | `gaff2` | A_standard | 1/5 | +2.419 ± 0.210 | — | not judged (1 run) | 0.120 | 0 of 1 | 0 of 1 | 2.4 |
+| `A_032__A_047` | `gaff2` | A_standard | 1/5 | +1.209 ± 0.158 | — | not judged (1 run) | 0.244 | 0 of 1 | 0 of 1 | 1.9 |
+| `A_033__A_052` | `gaff2` | A_standard | 1/5 | -0.053 ± 0.145 | — | not judged (1 run) | 0.257 | 0 of 1 | 0 of 1 | 1.9 |
+| `A_035__A_048` | `gaff2` | A_standard | 1/5 | +1.910 ± 3.166 | — | not judged (1 run) | 0.000 | 1 of 1 | 2 of 2 | 2.8 |
+| `A_035__A_052_q2` | `gaff2` | A_standard | 1/5 | +4.154 ± 2.130 | — | not judged (1 run) | 0.001 | 1 of 1 | 2 of 2 | 3.0 |
 | `A_035__A_053_S` | `gaff2` | C_heavy | 1/5 | -0.174 ± 0.156 | — | not judged (1 run) | 0.234 | 0 of 1 | — | 3.7 |
+| `A_036__A_039` | `gaff2` | A_standard | 1/5 | -1.011 ± 0.190 | — | not judged (1 run) | 0.156 | 0 of 1 | 0 of 1 | 2.8 |
+| `A_036__A_043` | `gaff2` | B_extended | 1/5 | +0.698 ± 0.322 | — | not judged (1 run) | 0.045 | 0 of 1 | — | 2.6 |
+| `A_038__A_041_R` | `gaff2` | B_extended | 1/5 | -0.002 ± 0.508 | — | not judged (1 run) | 0.026 | 0 of 1 | — | 4.3 |
+| `A_038__A_041_S` | `gaff2` | B_extended | 1/5 | +0.158 ± 0.248 | — | not judged (1 run) | 0.060 | 0 of 1 | — | 2.6 |
+| `A_039__A_047` | `gaff2` | A_standard | 1/5 | +0.566 ± 0.159 | — | not judged (1 run) | 0.276 | 0 of 1 | — | 1.5 |
+| `A_041_R__A_054` | `gaff2` | B_extended | 1/5 | -0.961 ± 0.198 | — | not judged (1 run) | 0.170 | 0 of 1 | — | 3.7 |
+| `A_041_S__A_054` | `gaff2` | B_extended | 1/5 | -1.974 ± 0.174 | — | not judged (1 run) | 0.205 | 0 of 1 | — | 3.6 |
+| `A_042__A_044` | `gaff2` | A_standard | 1/5 | -1.692 ± 0.276 | — | not judged (1 run) | 0.032 | 0 of 1 | 1 of 2 | 2.4 |
+| `A_043__A_054` | `gaff2` | B_extended | 1/5 | -2.141 ± 0.452 | — | not judged (1 run) | 0.029 | 0 of 1 | — | 3.6 |
+| `A_044__A_045` | `gaff2` | B_extended | 1/5 | +1.931 ± 0.487 | — | not judged (1 run) | 0.026 | 0 of 1 | — | 3.7 |
+| `A_044__A_050` | `gaff2` | A_standard | 1/5 | +1.546 ± 0.211 | — | not judged (1 run) | 0.131 | 0 of 1 | 0 of 1 | 2.4 |
+| `A_048__A_052_q2` | `gaff2` | A_standard | 1/5 | +3.351 ± 0.822 | — | not judged (1 run) | 0.005 | 1 of 1 | 2 of 2 | 2.0 |
+| `A_051__A_054` | `gaff2` | B_extended | 1/5 | -3.057 ± 0.272 | — | not judged (1 run) | 0.186 | 0 of 1 | — | 2.4 |
 | `A_052__A_052_q2` | `gaff2` | C_heavy | 1/5 | -3.891 ± 0.604 | — | not judged (1 run) | 0.040 | 0 of 1 | — | 4.0 |
 
 ## Triangles
 
 | triangle | FF | sum of ΔΔG | σ | closes |
 |---|---|---|---|---|
+| A_002 – A_023 – A_050 | `gaff2` | -3.571 | 0.439 | **no** |
+| A_021 – A_032 – A_044 | `gaff2` | +4.316 | 0.607 | **no** |
+| A_020 – A_044 – A_050 | `gaff2` | -3.247 | 0.495 | **no** |
+| A_005 – A_029 – A_033 | `gaff2` | +4.164 | 0.691 | **no** |
+| A_006 – A_021 – A_032 | `gaff2` | +3.006 | 0.545 | **no** |
+| A_021 – A_032 – A_047 | `gaff2` | +2.067 | 0.397 | **no** |
+| A_020 – A_028 – A_044 | `gaff2` | +2.125 | 0.505 | **no** |
 | A_015 – A_020 – A_042 | `gaff2` | +4.422 | 1.263 | **no** |
 | A_014 – A_019 – A_046 | `gaff2` | -2.926 | 0.902 | **no** |
+| A_020 – A_042 – A_044 | `gaff2` | +3.199 | 1.205 | **no** |
+| A_018 – A_033 – A_052 | `gaff2` | +1.030 | 0.426 | **no** |
+| A_004 – A_012 – A_030 | `gaff2` | -1.230 | 0.550 | **no** |
 | A_002 – A_020 – A_050 | `gaff2` | -1.217 | 0.550 | **no** |
+| A_009 – A_036 – A_039 | `gaff2` | -0.822 | 0.405 | **no** |
+| A_007 – A_031 – A_037 | `gaff2` | -0.753 | 0.436 | yes |
+| A_004 – A_012 – A_040 | `gaff2` | -0.628 | 0.463 | yes |
+| A_008 – A_028 – A_044 | `gaff2` | -0.528 | 0.460 | yes |
+| A_015 – A_042 – A_044 | `gaff2` | -2.571 | 3.552 | yes |
+| A_027 – A_048 – A_052_q2 | `gaff2` | -2.727 | 5.226 | yes |
+| A_027 – A_035 – A_052_q2 | `gaff2` | -2.536 | 5.501 | yes |
 | A_016 – A_020 – A_026 | `gaff2` | +0.191 | 0.456 | yes |
+| A_027_q1 – A_029 – A_034 | `gaff2` | -0.329 | 0.837 | yes |
+| A_027 – A_035 – A_048 | `gaff2` | +1.298 | 3.328 | yes |
 | A_015 – A_020 – A_044 | `gaff2` | -1.348 | 3.559 | yes |
+| A_035 – A_048 – A_052_q2 | `gaff2` | +1.107 | 3.903 | yes |
+| A_027_q1 – A_031 – A_054 | `gaff2` | +0.330 | 2.014 | yes |
+| A_005 – A_029 – A_034 | `gaff2` | +0.029 | 0.274 | yes |
 
 ## Cost by tier
 
 | tier | edges | runs finished | hours per run | left |
 |---|---|---|---|---|
-| A_standard | 57 | 36/570 | 2.34 (measured on 35) | 1251 GPU-h |
-| B_extended | 28 | 0/280 | 3.20 (plan) | 896 GPU-h |
+| A_standard | 57 | 58/570 | 2.34 (measured on 57) | 1198 GPU-h |
+| B_extended | 28 | 28/280 | 3.36 (measured on 28) | 847 GPU-h |
 | C_heavy | 23 | 2/230 | 3.82 (measured on 2) | 871 GPU-h |
 
 ## Started, no result, no recent activity
 
 A run directory without a summary that nothing has written to for 45 minutes. Either it failed or it is waiting its turn in a campaign.
 
-- `A_035__A_053_R` `gaff2` r1 — 3 h idle
+- `A_035__A_053_R` `gaff2` r1 — 20 h idle
 
 <details>
 <summary><b>Not counted: 40 runs under earlier settings or made as protocol tests</b></summary>

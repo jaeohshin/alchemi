@@ -665,7 +665,10 @@ edges five times while others have never run has no ranking at all.*
     2** of this project's jobs, running and waiting together; on **syntax 8
     minus every job the user has there**, of any project — the user's limit
     is 8 GPUs and this project takes what their own work leaves free. (This
-    replaces the earlier rule of at most 6 for this project.)
+    replaces the earlier rule of at most 6 for this project.) *Updated
+    2026-12-25: desktop and ada switched off (`enabled: false`); syntax capped
+    at **6** FEP jobs (`max_jobs: 6`, `max_all_my_jobs: 8`), letting already
+    running jobs finish without cancellation.*
   - *A run whose holder is gone is given back* only when the SLURM job is
     no longer in the queue **and** sacct says it ended, or the desktop
     process has died. Until then it waits: a run that waits costs time, a

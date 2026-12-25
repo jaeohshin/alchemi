@@ -451,6 +451,22 @@ def main() -> int:
                     all_my_jobs=len(q))
         counted = len(q) if s_cfg.get("count") == "all my jobs" else len(ours)
         room = int(s_cfg["max_jobs"]) - counted
+        if "max_all_my_jobs" in s_cfg:
+            active_all = sum(
+                1 for j in q
+                if j["ours"] or j["state"] != "PENDING"
+                or not j["reason"].startswith(("JobHeld", "JobArrayTaskLimit",
+                                               "Dependency", "BeginTime"))
+            )
+            other_waiting_gpu = any(
+                not j["ours"] and j["state"] == "PENDING"
+                and any(r in j["reason"] for r in ("Resources", "Priority",
+                                                   "QOSGrp", "QOSMax"))
+                for j in q
+            )
+            room = 0 if other_waiting_gpu else min(
+                room, int(s_cfg["max_all_my_jobs"]) - active_all
+            )
         want = max(0, min(room, len(free_gpfs) - promised))
         info["room"] = max(room, 0)
         if not s_cfg.get("enabled"):
