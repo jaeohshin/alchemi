@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-26 05:00 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**88 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**95 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -10,6 +10,8 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 
 | edge | FF | tier | replicates | ΔΔG | last replicate moved | replicates verdict | overlap | overlap warnings | triangles | GPU-h |
 |---|---|---|---|---|---|---|---|---|---|---|
+| `A_001__A_007` | `gaff2` | C_heavy | 1/5 | -3.664 ± 0.963 | — | not judged (1 run) | 0.001 | 1 of 1 | 0 of 1 | 9.8 |
+| `A_001__A_014` | `gaff2` | C_heavy | 1/5 | -0.108 ± 0.103 | — | not judged (1 run) | 0.375 | 0 of 1 | 0 of 1 | 7.1 |
 | `A_001__A_017` | `gaff2` | A_standard | 1/5 | -4.316 ± 0.393 | — | not judged (1 run) | 0.014 | 0 of 1 | — | 1.1 |
 | `A_002__A_020` | `gaff2` | A_standard | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.279 | 0 of 1 | 0 of 1 | 1.1 |
 | `A_002__A_023` | `gaff2` | A_standard | 1/5 | -0.975 ± 0.169 | — | not judged (1 run) | 0.183 | 0 of 1 | 0 of 1 | 2.1 |
@@ -23,7 +25,8 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | `A_006__A_009` | `gaff2` | A_standard | 1/5 | -0.024 ± 0.172 | — | not judged (1 run) | 0.184 | 0 of 1 | — | 3.2 |
 | `A_006__A_021` | `gaff2` | B_extended | 1/5 | -1.410 ± 0.225 | — | not judged (1 run) | 0.191 | 0 of 1 | 0 of 1 | 2.8 |
 | `A_006__A_032` | `gaff2` | B_extended | 1/5 | -3.286 ± 0.436 | — | not judged (1 run) | 0.077 | 0 of 1 | 0 of 1 | 4.1 |
-| `A_007__A_014` | `gaff2` | A_standard | 1/5 | +1.025 ± 0.171 | — | not judged (1 run) | 0.283 | 0 of 1 | — | 2.8 |
+| `A_007__A_010` | `gaff2` | C_heavy | 1/5 | +1.453 ± 0.137 | — | not judged (1 run) | 0.219 | 0 of 1 | 1 of 1 | 6.0 |
+| `A_007__A_014` | `gaff2` | A_standard | 1/5 | +1.025 ± 0.171 | — | not judged (1 run) | 0.283 | 0 of 1 | 1 of 2 | 2.8 |
 | `A_007__A_031` | `gaff2` | B_extended | 1/5 | -2.290 ± 0.227 | — | not judged (1 run) | 0.180 | 0 of 1 | 1 of 1 | 3.9 |
 | `A_007__A_037` | `gaff2` | B_extended | 1/5 | +0.602 ± 0.268 | — | not judged (1 run) | 0.154 | 0 of 1 | 1 of 1 | 2.7 |
 | `A_008__A_028` | `gaff2` | B_extended | 1/5 | -2.765 ± 0.205 | — | not judged (1 run) | 0.113 | 0 of 1 | 1 of 1 | 3.3 |
@@ -31,8 +34,10 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | `A_008__A_051` | `gaff2` | A_standard | 1/5 | +0.048 ± 0.178 | — | not judged (1 run) | 0.195 | 0 of 1 | — | 1.5 |
 | `A_009__A_036` | `gaff2` | B_extended | 1/5 | -0.547 ± 0.240 | — | not judged (1 run) | 0.130 | 0 of 1 | 0 of 1 | 4.1 |
 | `A_009__A_039` | `gaff2` | B_extended | 1/5 | -0.736 ± 0.265 | — | not judged (1 run) | 0.157 | 0 of 1 | 0 of 1 | 2.7 |
+| `A_010__A_014` | `gaff2` | C_heavy | 1/5 | -0.198 ± 0.166 | — | not judged (1 run) | 0.151 | 0 of 1 | 1 of 1 | 9.9 |
 | `A_010__A_038` | `gaff2` | A_standard | 1/5 | -2.428 ± 0.166 | — | not judged (1 run) | 0.169 | 0 of 1 | — | 2.0 |
 | `A_012__A_030` | `gaff2` | B_extended | 1/5 | -2.292 ± 0.216 | — | not judged (1 run) | 0.179 | 0 of 1 | 0 of 1 | 3.8 |
+| `A_012__A_031` | `gaff2` | C_heavy | 1/5 | -4.467 ± 0.215 | — | not judged (1 run) | 0.143 | 0 of 1 | — | 8.4 |
 | `A_012__A_040` | `gaff2` | B_extended | 1/5 | -1.410 ± 0.241 | — | not judged (1 run) | 0.130 | 0 of 1 | 1 of 1 | 3.7 |
 | `A_014__A_019` | `gaff2` | A_standard | 1/5 | -3.963 ± 0.804 | — | not judged (1 run) | 0.003 | 1 of 1 | 0 of 1 | 2.7 |
 | `A_014__A_044` | `gaff2` | B_extended | 1/5 | -4.173 ± 0.531 | — | not judged (1 run) | 0.017 | 0 of 1 | — | 2.3 |
@@ -42,6 +47,7 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | `A_015__A_044` | `gaff2` | A_standard | 1/5 | +0.939 ± 3.532 | — | not judged (1 run) | 0.002 | 1 of 1 | 2 of 2 | 2.7 |
 | `A_016__A_020` | `gaff2` | A_standard | 1/5 | +0.148 ± 0.272 | — | not judged (1 run) | 0.291 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_016__A_026` | `gaff2` | A_standard | 1/5 | +0.939 ± 0.187 | — | not judged (1 run) | 0.107 | 0 of 1 | 1 of 1 | 3.0 |
+| `A_016__A_045` | `gaff2` | C_heavy | 1/5 | +0.244 ± 0.190 | — | not judged (1 run) | 0.161 | 0 of 1 | — | 5.5 |
 | `A_018__A_033` | `gaff2` | A_standard | 1/5 | +0.913 ± 0.333 | — | not judged (1 run) | 0.023 | 0 of 1 | 0 of 1 | 1.9 |
 | `A_018__A_034` | `gaff2` | A_standard | 1/5 | +0.100 ± 0.179 | — | not judged (1 run) | 0.198 | 0 of 1 | — | 1.6 |
 | `A_018__A_052` | `gaff2` | A_standard | 1/5 | -0.170 ± 0.222 | — | not judged (1 run) | 0.237 | 0 of 1 | 0 of 1 | 2.5 |
@@ -59,6 +65,7 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | `A_021__A_047` | `gaff2` | A_standard | 1/5 | +0.272 ± 0.276 | — | not judged (1 run) | 0.118 | 0 of 1 | 0 of 1 | 1.7 |
 | `A_022_R__A_031` | `gaff2` | B_extended | 1/5 | -1.025 ± 0.192 | — | not judged (1 run) | 0.234 | 0 of 1 | — | 2.4 |
 | `A_022_R__A_041_R` | `gaff2` | A_standard | 1/5 | +0.882 ± 0.274 | — | not judged (1 run) | 0.058 | 0 of 1 | — | 2.5 |
+| `A_022_R__A_049` | `gaff2` | C_heavy | 1/5 | +2.928 ± 0.141 | — | not judged (1 run) | 0.438 | 0 of 1 | — | 8.4 |
 | `A_022_S__A_031` | `gaff2` | B_extended | 1/5 | -2.029 ± 0.155 | — | not judged (1 run) | 0.248 | 0 of 1 | — | 3.8 |
 | `A_022_S__A_041_S` | `gaff2` | A_standard | 1/5 | +0.483 ± 0.252 | — | not judged (1 run) | 0.083 | 0 of 1 | — | 2.4 |
 | `A_023__A_037` | `gaff2` | B_extended | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.288 | 0 of 1 | — | 3.9 |
@@ -112,6 +119,7 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | A_015 – A_020 – A_042 | `gaff2` | +4.422 | 1.263 | **no** |
 | A_014 – A_019 – A_046 | `gaff2` | -2.926 | 0.902 | **no** |
 | A_020 – A_042 – A_044 | `gaff2` | +3.199 | 1.205 | **no** |
+| A_001 – A_007 – A_014 | `gaff2` | -2.531 | 0.983 | **no** |
 | A_018 – A_033 – A_052 | `gaff2` | +1.030 | 0.426 | **no** |
 | A_004 – A_012 – A_030 | `gaff2` | -1.230 | 0.550 | **no** |
 | A_002 – A_020 – A_050 | `gaff2` | -1.217 | 0.550 | **no** |
@@ -119,6 +127,7 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 | A_007 – A_031 – A_037 | `gaff2` | -0.753 | 0.436 | yes |
 | A_004 – A_012 – A_040 | `gaff2` | -0.628 | 0.463 | yes |
 | A_008 – A_028 – A_044 | `gaff2` | -0.528 | 0.460 | yes |
+| A_007 – A_010 – A_014 | `gaff2` | +0.230 | 0.275 | yes |
 | A_015 – A_042 – A_044 | `gaff2` | -2.571 | 3.552 | yes |
 | A_027 – A_048 – A_052_q2 | `gaff2` | -2.727 | 5.226 | yes |
 | A_027 – A_035 – A_052_q2 | `gaff2` | -2.536 | 5.501 | yes |
@@ -136,13 +145,13 @@ Generated 2026-12-25 22:27 by `scripts/10_status.py` from the files on disk. Do 
 |---|---|---|---|---|
 | A_standard | 57 | 58/570 | 2.34 (measured on 57) | 1198 GPU-h |
 | B_extended | 28 | 28/280 | 3.36 (measured on 28) | 847 GPU-h |
-| C_heavy | 23 | 2/230 | 3.82 (measured on 2) | 871 GPU-h |
+| C_heavy | 23 | 9/230 | 6.95 (measured on 9) | 1536 GPU-h |
 
 ## Started, no result, no recent activity
 
 A run directory without a summary that nothing has written to for 45 minutes. Either it failed or it is waiting its turn in a campaign.
 
-- `A_035__A_053_R` `gaff2` r1 — 20 h idle
+- `A_035__A_053_R` `gaff2` r1 — 27 h idle
 
 <details>
 <summary><b>Not counted: 40 runs under earlier settings or made as protocol tests</b></summary>
