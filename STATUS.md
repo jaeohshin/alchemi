@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-27 17:25 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-27 17:31 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
 **160 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
