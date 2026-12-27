@@ -675,8 +675,9 @@ edges five times while others have never run has no ranking at all.*
     run given back too early costs a duplicate.
   - *It stops by itself* on a site whose last 3 attempted runs all failed,
     and says so in the status. It never cancels a job or stops a worker.
-  - *Once a day*, after 05:00, the status files are committed and pushed to
-    GitHub, so the state can be read from anywhere.
+  - *Twice a day*, at 05:00 and 17:00 (`push_hours` in
+    `configs/dispatch.json`), the status files are committed and pushed to
+    GitHub and /gpfs, so the state can be read from anywhere.
 - **What one pass can and cannot tell.** It can show a cycle that does not
   close, a low overlap, a disagreement between force fields, a large error
   bar. It cannot show replicate-to-replicate movement, which needs two runs.

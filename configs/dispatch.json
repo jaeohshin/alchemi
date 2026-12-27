@@ -36,8 +36,8 @@
     "",
     "stop_after_failures: if the last this-many runs a site attempted all",
     "failed, nothing more is submitted there until somebody has looked.",
-    "daily_push_hour: local hour after which, once a day, the status files",
-    "are committed and pushed to GitHub and to /gpfs."
+    "are committed and pushed to GitHub and to /gpfs.",
+    "push_hours: local hours at which the status files are committed and pushed to GitHub and to /gpfs. One push per hour listed, so [5, 17] is twice a day: the first pass at or after 05:00 does one and the first at or after 17:00 the other. Was once a day at 05:00 until 2026-12-27."
   ],
   "replicates": [
     1
@@ -80,5 +80,8 @@
     }
   },
   "stop_after_failures": 3,
-  "daily_push_hour": 5
+  "push_hours": [
+    5,
+    17
+  ]
 }

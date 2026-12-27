@@ -27,8 +27,8 @@ One pass does these things, in this order, and then exits:
      nothing while it waits;
   6. brings finished cluster results to the desktop (09q) and refreshes the
      status (10);
-  7. once a day, after the hour in the config, commits the status files and
-     pushes them to GitHub and to /gpfs.
+  7. at each hour listed in configs/dispatch.json's push_hours, commits the
+     status files and pushes them to GitHub and to /gpfs.
 
 WHAT IT WILL NOT DO
   - submit anywhere it cannot read the queue, or do anything at all when it
@@ -237,12 +237,32 @@ def paused_by_failures(attempts: dict, site: str, n: int) -> str | None:
 
 # ------------------------------------------------------------------- push ---
 
-def daily_push(hour: int, dry: bool) -> None:
-    today = datetime.now().strftime("%Y-%m-%d")
-    if datetime.now().hour < hour:
+def due_slot(hours: list[int], now: datetime | None = None) -> str | None:
+    """The push slot that is due, as "YYYY-MM-DD HH", or None before the first.
+
+    One slot per hour in `hours`: the latest one already reached today. A pass
+    at 17:03 with hours [5, 17] gets the 17 slot; one at 16:50 gets the 5
+    slot, which has been pushed already, so nothing happens. A machine that
+    was off all morning pushes once when it comes back, for the last slot it
+    missed, not once for each.
+    """
+    now = now or datetime.now()
+    past = [h for h in sorted(set(hours)) if now.hour >= h]
+    return f"{now:%Y-%m-%d} {past[-1]:02d}" if past else None
+
+
+def daily_push(hours: list[int], dry: bool) -> None:
+    slot = due_slot(hours)
+    if slot is None:
         return
+    today = slot[:10]
     try:
-        if PUSH_MARK.read_text().strip() == today:
+        # A mark of just the date is from when the push ran once a day, at
+        # what is now the first hour in the list; read it as that slot.
+        mark = PUSH_MARK.read_text().strip()
+        if len(mark) == 10:
+            mark = f"{mark} {min(hours):02d}"
+        if mark == slot:
             return
     except OSError:
         pass
@@ -255,16 +275,16 @@ def daily_push(hour: int, dry: bool) -> None:
 
     rc, branch = git("rev-parse", "--abbrev-ref", "HEAD")
     if rc != 0 or branch != "main":
-        say(f"daily push skipped: on branch {branch!r}, not main")
+        say(f"status push skipped: on branch {branch!r}, not main")
         return
     if dry:
-        record("push", "desktop", f"status of {today}", dry)
+        record("push", "desktop", f"status of {slot}", dry)
         return
     git("add", "--", *paths)
     rc, _ = git("diff", "--cached", "--quiet", "--", *paths)
     if rc != 0:
         # Only these three files, whatever else happens to be staged.
-        rc, out = git("commit", "-q", "-m", f"Status {today} (automatic)", "--", *paths)
+        rc, out = git("commit", "-q", "-m", f"Status {slot}:00 (automatic)", "--", *paths)
         if rc != 0:
             say(f"daily push: commit failed: {out[-300:]}")
             return
@@ -274,8 +294,8 @@ def daily_push(hour: int, dry: bool) -> None:
         return
     r = subprocess.run(["bash", "scripts/09i_sync_ada.sh", "push"], cwd=ROOT,
                        capture_output=True, text=True, timeout=300)
-    PUSH_MARK.write_text(today + "\n")
-    record("push", "desktop", f"status of {today} to GitHub"
+    PUSH_MARK.write_text(slot + "\n")
+    record("push", "desktop", f"status of {slot} to GitHub"
            + (" and /gpfs" if r.returncode == 0 else "; /gpfs push FAILED"), dry)
 
 
@@ -286,7 +306,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true",
                     help="read everything, change nothing, say what would be done")
     ap.add_argument("--no-push", action="store_true",
-                    help="skip the once-a-day commit and push of the status")
+                    help="skip the scheduled commit and push of the status")
     opts = ap.parse_args()
     dry = opts.dry_run
 
@@ -533,9 +553,10 @@ def main() -> int:
                                            ) or "—")
                      for n, i in snap["sites"].items()))
 
-    # 7. once a day ----------------------------------------------------------
+    # 7. the status, to GitHub and /gpfs ---------------------------------------
     if not opts.no_push:
-        daily_push(int(cfg.get("daily_push_hour", 5)), dry)
+        hours = cfg.get("push_hours") or [cfg.get("daily_push_hour", 5)]
+        daily_push([int(h) % 24 for h in hours], dry)
     return 0
 
 
