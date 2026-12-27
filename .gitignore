@@ -65,3 +65,9 @@ outputs/pmx_runs/**
 # The shared record of who has taken which run (09v). It lives on /gpfs and
 # changes with every run; it is state, not source.
 outputs/claims/
+
+# Hand-made backups of a config before an edit. The file itself is kept;
+# git already has the history, so it does not belong in a commit -- and an
+# untracked file under configs/ blocks 09i_sync_ada.sh push.
+*.bak
+*.bak-*
