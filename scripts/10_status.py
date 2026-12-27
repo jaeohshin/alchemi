@@ -368,9 +368,20 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
         if r["summary"].get("total_wall_hours_is_cost") is not False:
             t["timed"] += 1
             t["hours"] += float(r["summary"].get("total_wall_hours") or 0.0)
-    remaining_h = 0.0
+    # The replicates the dispatcher is actually submitting right now
+    # (configs/dispatch.json). That is usually a prefix of `planned`: the
+    # whole network once before anything is repeated. The cap of 5 is what
+    # the plan allows, not what is queued, so a finish date computed from the
+    # cap answers a question nobody asked.
+    scope = planned
+    disp = read_json(CFG / "dispatch.json")
+    if disp.get("replicates"):
+        scope = [int(r) for r in disp["replicates"] if int(r) in planned] or planned
+
+    remaining_h = scope_remaining_h = 0.0
     for name, t in tiers.items():
         t["total"] = t["edges"] * len(FFS) * len(planned)
+        t["scope_total"] = t["edges"] * len(FFS) * len(scope)
         if t["timed"]:
             t["h_per_run"] = t["hours"] / t["timed"]
             t["basis"] = f"measured on {t['timed']}"
@@ -378,6 +389,10 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
             t["h_per_run"], t["basis"] = t["plan_h"] / t["edges"], "plan"
         t["remaining_h"] = (t["total"] - t["done"]) * t["h_per_run"]
         remaining_h += t["remaining_h"]
+        t["scope_done"] = sum(1 for r in done
+                              if tier_of.get(r["edge"]) == name and r["rep"] in scope)
+        t["scope_remaining_h"] = max(0, t["scope_total"] - t["scope_done"]) * t["h_per_run"]
+        scope_remaining_h += t["scope_remaining_h"]
 
     # Results per edge and force field, counted runs only.
     results: dict[tuple[str, str], dict] = {}
@@ -432,6 +447,10 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
         "planned": planned, "total": total, "done": done, "earlier": earlier,
         "running": running, "stalled": stalled, "tiers": tiers,
         "remaining_h": remaining_h, "results": results, "closures": cl,
+        "scope": scope,
+        "scope_total": sum(t["scope_total"] for t in tiers.values()),
+        "scope_done": sum(t["scope_done"] for t in tiers.values()),
+        "scope_remaining_h": scope_remaining_h,
         "n_triangles": len(triangles(plan)), "queue": queue, "by_site": by_site,
         "site": here, "pol": pol,
         "hours_counted": sum(float(r["summary"].get("total_wall_hours") or 0)
@@ -523,10 +542,13 @@ def mermaid(plan: list[dict], st: dict, cfg: dict) -> str:
     klass: dict[str, str] = {}
     for key, label, evidence in STAGES:
         if key == "prod":
+            n_done, total = st["scope_done"], st["scope_total"]
             state = ("done" if total and n_done >= total
                      else "active" if n_done or st["running"] else "todo")
             label = (f"{label}<br/>{len(plan)} edges x {len(FFS)} FF x "
-                     f"{len(st['planned'])} replicates<br/>{n_done}/{total}")
+                     f"{len(st['scope'])} replicate"
+                     + ("s" if len(st["scope"]) > 1 else "")
+                     + f"<br/>{n_done}/{total}")
         else:
             state = "done" if evidence and (ROOT / evidence).exists() else "todo"
             if key == "net":
@@ -550,21 +572,42 @@ def mermaid(plan: list[dict], st: dict, cfg: dict) -> str:
 
 
 def pace_lines(st: dict, cfg: dict) -> list[str]:
+    """When the work now being submitted will be finished.
+
+    About the scope the dispatcher is actually running, not the cap of 5
+    replicates: a date computed from the cap is a date for work nobody has
+    asked for, and it was being read as the campaign's finish date.
+    """
     today = date.today()
     n_gpu = sum((cfg.get("gpus") or {}).values()) or 1
-    days_needed = st["remaining_h"] / 24 / n_gpu
+    scoped = st["scope"] != st["planned"]
+    remaining = st["scope_remaining_h"] if scoped else st["remaining_h"]
+    days_needed = remaining / 24 / n_gpu
     finish = today + timedelta(days=math.ceil(days_needed))
-    L = [f"Left to run: **~{st['remaining_h']:.0f} GPU-h**, which is "
-         f"~{days_needed:.1f} days on {n_gpu} GPUs "
-         f"({', '.join(f'{k} {v}' for k, v in cfg['gpus'].items())}) "
-         f"if every one of them runs without a gap — finishing about "
+    what = (f"replicate{'s' if len(st['scope']) > 1 else ''} "
+            f"{', '.join(str(r) for r in st['scope'])} of every edge in both "
+            f"force fields" if scoped else "the whole plan")
+    L = [f"**Being run now:** {what} — {st['scope_done']}/{st['scope_total']} "
+         f"done, **~{remaining:.0f} GPU-h left**, which is ~{days_needed:.1f} "
+         f"days on {n_gpu} GPUs "
+         f"({', '.join(f'{k} {v}' for k, v in cfg['gpus'].items())}) if every "
+         f"one of them runs without a gap — finishing about "
          f"**{finish.isoformat()}**."]
+    if scoped:
+        L.append(f"The whole plan, if every edge went to "
+                 f"{st['planned'][-1]} replicates, would be "
+                 f"~{st['remaining_h']:.0f} GPU-h more. Whether to run any of "
+                 f"it is decided after this pass; `configs/dispatch.json` "
+                 f"says what is queued.")
     pace = observed_pace(len(st["done"]))
-    left = st["total"] - len(st["done"])
+    left = (st["scope_total"] - st["scope_done"]) if scoped else st["total"] - len(st["done"])
     if pace and pace[0] > 0:
         eta = today + timedelta(days=math.ceil(left / pace[0]))
         L.append(f"Measured pace: **{pace[0]:.1f} runs/day** over the last "
-                 f"{pace[1]} day(s), which finishes about **{eta.isoformat()}**.")
+                 f"{pace[1]} day(s), which finishes those {left} about "
+                 f"**{eta.isoformat()}**. The runs left are not an average "
+                 f"mix of tiers, so the GPU-hour figure above is the better "
+                 f"of the two.")
     elif pace:
         L.append(f"Measured pace: no counted run finished in the last "
                  f"{pace[1]} day(s).")
@@ -575,7 +618,7 @@ def pace_lines(st: dict, cfg: dict) -> list[str]:
         d = date.fromisoformat(when)
         margin = (d - finish).days
         L.append(f"- {name} deadline **{when}**: {(d - today).days} days away; "
-                 f"at full capacity the plan finishes "
+                 f"at full capacity what is being run finishes "
                  f"{abs(margin)} days {'before' if margin >= 0 else 'AFTER'} it.")
     return L
 
@@ -642,10 +685,14 @@ def render_readme(plan: list[dict], st: dict, cfg: dict) -> str:
          "<!-- Generated by scripts/10_status.py from the files on disk. Do "
          "not edit between the markers: run the script instead. -->", "",
          mermaid(plan, st, cfg), "",
-         f"**{n_done} / {total} production runs finished** {bar(n_done, total)} "
-         f"({100 * n_done / total:.1f}%), {st['hours_counted']:.1f} GPU-h. "
-         f"Counted: replicates {st['planned'][0]}–{st['planned'][-1]} of every "
-         f"edge and force field, run under the plan's current settings.", ""]
+         f"**{st['scope_done']} / {st['scope_total']} runs of the current pass "
+         f"finished** {bar(st['scope_done'], st['scope_total'])} "
+         f"({100 * st['scope_done'] / max(st['scope_total'], 1):.1f}%), "
+         f"{st['hours_counted']:.1f} GPU-h spent. A run counts only if it was "
+         f"made under the plan's current settings."
+         + (f" Across every replicate the plan allows "
+            f"({st['planned'][0]}–{st['planned'][-1]}), {n_done} of {total}."
+            if st["scope"] != st["planned"] else ""), ""]
     L += pace_lines(st, cfg) + [""]
     L += where_table(st, cfg) + [""]
     L += dispatch_lines()

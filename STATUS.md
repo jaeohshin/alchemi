@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-27 17:25 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**135 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**160 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -15,21 +15,21 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_001__A_017` | `gaff2` | A_standard | 1/5 | -4.316 ± 0.393 | — | not judged (1 run) | 0.014 | 0 of 1 | — | 1.1 |
 | `A_001__A_017` | `openff230` | A_standard | 1/5 | -4.120 ± 0.233 | — | not judged (1 run) | 0.168 | 0 of 1 | — | 2.8 |
 | `A_002__A_020` | `gaff2` | A_standard | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.279 | 0 of 1 | 0 of 1 | 1.1 |
-| `A_002__A_020` | `openff230` | A_standard | 1/5 | -0.261 ± 0.173 | — | not judged (1 run) | 0.181 | 0 of 1 | — | 2.6 |
+| `A_002__A_020` | `openff230` | A_standard | 1/5 | -0.261 ± 0.173 | — | not judged (1 run) | 0.181 | 0 of 1 | 1 of 1 | 2.6 |
 | `A_002__A_023` | `gaff2` | A_standard | 1/5 | -0.975 ± 0.169 | — | not judged (1 run) | 0.183 | 0 of 1 | 0 of 1 | 2.1 |
-| `A_002__A_023` | `openff230` | A_standard | 1/5 | +1.157 ± 0.184 | — | not judged (1 run) | 0.181 | 0 of 1 | — | 2.9 |
+| `A_002__A_023` | `openff230` | A_standard | 1/5 | +1.157 ± 0.184 | — | not judged (1 run) | 0.181 | 0 of 1 | 1 of 1 | 2.9 |
 | `A_002__A_050` | `gaff2` | A_standard | 1/5 | +3.576 ± 0.314 | — | not judged (1 run) | 0.064 | 0 of 1 | 0 of 2 | 1.6 |
-| `A_002__A_050` | `openff230` | A_standard | 1/5 | +1.527 ± 0.277 | — | not judged (1 run) | 0.042 | 0 of 1 | — | 2.6 |
+| `A_002__A_050` | `openff230` | A_standard | 1/5 | +1.527 ± 0.277 | — | not judged (1 run) | 0.042 | 0 of 1 | 2 of 2 | 2.6 |
 | `A_004__A_012` | `gaff2` | B_extended | 1/5 | +0.194 ± 0.337 | — | not judged (1 run) | 0.060 | 0 of 1 | 1 of 2 | 3.6 |
 | `A_004__A_030` | `gaff2` | B_extended | 1/5 | -0.868 ± 0.377 | — | not judged (1 run) | 0.028 | 0 of 1 | 0 of 1 | 3.5 |
 | `A_004__A_040` | `gaff2` | A_standard | 1/5 | -0.588 ± 0.207 | — | not judged (1 run) | 0.171 | 0 of 1 | 1 of 1 | 3.0 |
 | `A_004__A_040` | `openff230` | A_standard | 1/5 | -0.576 ± 0.170 | — | not judged (1 run) | 0.203 | 0 of 1 | — | 2.4 |
 | `A_005__A_029` | `gaff2` | A_standard | 1/5 | -4.008 ± 0.201 | — | not judged (1 run) | 0.115 | 0 of 1 | 1 of 2 | 2.5 |
-| `A_005__A_029` | `openff230` | A_standard | 1/5 | -3.198 ± 0.157 | — | not judged (1 run) | 0.207 | 0 of 1 | — | 2.8 |
+| `A_005__A_029` | `openff230` | A_standard | 1/5 | -3.198 ± 0.157 | — | not judged (1 run) | 0.207 | 0 of 1 | 2 of 2 | 2.8 |
 | `A_005__A_033` | `gaff2` | A_standard | 1/5 | -4.324 ± 0.204 | — | not judged (1 run) | 0.213 | 0 of 1 | 0 of 1 | 3.4 |
-| `A_005__A_033` | `openff230` | A_standard | 1/5 | -2.945 ± 0.229 | — | not judged (1 run) | 0.078 | 0 of 1 | — | 2.8 |
+| `A_005__A_033` | `openff230` | A_standard | 1/5 | -2.945 ± 0.229 | — | not judged (1 run) | 0.078 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_005__A_034` | `gaff2` | A_standard | 1/5 | -3.910 ± 0.136 | — | not judged (1 run) | 0.274 | 0 of 1 | 1 of 1 | 2.5 |
-| `A_005__A_034` | `openff230` | A_standard | 1/5 | -3.224 ± 0.205 | — | not judged (1 run) | 0.100 | 0 of 1 | — | 2.8 |
+| `A_005__A_034` | `openff230` | A_standard | 1/5 | -3.224 ± 0.205 | — | not judged (1 run) | 0.100 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_006__A_009` | `gaff2` | A_standard | 1/5 | -0.024 ± 0.172 | — | not judged (1 run) | 0.184 | 0 of 1 | — | 3.2 |
 | `A_006__A_009` | `openff230` | A_standard | 1/5 | -0.488 ± 0.165 | — | not judged (1 run) | 0.202 | 0 of 1 | — | 2.8 |
 | `A_006__A_021` | `gaff2` | B_extended | 1/5 | -1.410 ± 0.225 | — | not judged (1 run) | 0.191 | 0 of 1 | 0 of 1 | 2.8 |
@@ -57,11 +57,11 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_014__A_046` | `gaff2` | A_standard | 1/5 | -0.370 ± 0.198 | — | not judged (1 run) | 0.201 | 0 of 1 | 0 of 1 | 2.9 |
 | `A_014__A_046` | `openff230` | A_standard | 1/5 | -4.374 ± 0.812 | — | not judged (1 run) | 0.001 | 1 of 1 | 1 of 1 | 2.8 |
 | `A_015__A_020` | `gaff2` | A_standard | 1/5 | +1.200 ± 0.415 | — | not judged (1 run) | 0.041 | 0 of 1 | 1 of 2 | 2.3 |
-| `A_015__A_020` | `openff230` | A_standard | 1/5 | -1.460 ± 0.477 | — | not judged (1 run) | 0.024 | 0 of 1 | 1 of 1 | 3.0 |
+| `A_015__A_020` | `openff230` | A_standard | 1/5 | -1.460 ± 0.477 | — | not judged (1 run) | 0.024 | 0 of 1 | 2 of 2 | 3.0 |
 | `A_015__A_042` | `gaff2` | A_standard | 1/5 | +0.060 ± 0.259 | — | not judged (1 run) | 0.083 | 0 of 1 | 1 of 2 | 1.9 |
 | `A_015__A_042` | `openff230` | A_standard | 1/5 | +0.342 ± 0.268 | — | not judged (1 run) | 0.087 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_015__A_044` | `gaff2` | A_standard | 1/5 | +0.939 ± 3.532 | — | not judged (1 run) | 0.002 | 1 of 1 | 2 of 2 | 2.7 |
-| `A_015__A_044` | `openff230` | A_standard | 1/5 | -1.554 ± 0.571 | — | not judged (1 run) | 0.010 | 1 of 1 | — | 2.9 |
+| `A_015__A_044` | `openff230` | A_standard | 1/5 | -1.554 ± 0.571 | — | not judged (1 run) | 0.010 | 1 of 1 | 1 of 1 | 2.9 |
 | `A_016__A_020` | `gaff2` | A_standard | 1/5 | +0.148 ± 0.272 | — | not judged (1 run) | 0.291 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_016__A_020` | `openff230` | A_standard | 1/5 | +1.561 ± 1.117 | — | not judged (1 run) | 0.001 | 1 of 1 | 1 of 1 | 2.7 |
 | `A_016__A_026` | `gaff2` | A_standard | 1/5 | +0.939 ± 0.187 | — | not judged (1 run) | 0.107 | 0 of 1 | 1 of 1 | 3.0 |
@@ -70,12 +70,12 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_017__A_019` | `gaff2` | C_heavy | 1/5 | -1.857 ± 0.185 | — | not judged (1 run) | 0.167 | 0 of 1 | — | 9.5 |
 | `A_017__A_022_S` | `gaff2` | C_heavy | 1/5 | -1.073 ± 0.150 | — | not judged (1 run) | 0.180 | 0 of 1 | — | 9.6 |
 | `A_018__A_033` | `gaff2` | A_standard | 1/5 | +0.913 ± 0.333 | — | not judged (1 run) | 0.023 | 0 of 1 | 0 of 1 | 1.9 |
-| `A_018__A_033` | `openff230` | A_standard | 1/5 | +2.335 ± 0.375 | — | not judged (1 run) | 0.032 | 0 of 1 | — | 2.6 |
+| `A_018__A_033` | `openff230` | A_standard | 1/5 | +2.335 ± 0.375 | — | not judged (1 run) | 0.032 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_018__A_034` | `gaff2` | A_standard | 1/5 | +0.100 ± 0.179 | — | not judged (1 run) | 0.198 | 0 of 1 | — | 1.6 |
 | `A_018__A_034` | `openff230` | A_standard | 1/5 | -0.342 ± 0.189 | — | not judged (1 run) | 0.192 | 0 of 1 | — | 3.2 |
 | `A_018__A_035` | `gaff2` | C_heavy | 1/5 | +1.257 ± 0.771 | — | not judged (1 run) | 0.051 | 0 of 1 | — | 9.4 |
 | `A_018__A_052` | `gaff2` | A_standard | 1/5 | -0.170 ± 0.222 | — | not judged (1 run) | 0.237 | 0 of 1 | 0 of 1 | 2.5 |
-| `A_018__A_052` | `openff230` | A_standard | 1/5 | +0.476 ± 0.165 | — | not judged (1 run) | 0.196 | 0 of 1 | — | 2.8 |
+| `A_018__A_052` | `openff230` | A_standard | 1/5 | +0.476 ± 0.165 | — | not judged (1 run) | 0.196 | 0 of 1 | 0 of 1 | 2.8 |
 | `A_019__A_038` | `gaff2` | C_heavy | 1/5 | +0.108 ± 0.178 | — | not judged (1 run) | 0.189 | 0 of 1 | — | 9.3 |
 | `A_019__A_046` | `gaff2` | A_standard | 1/5 | +0.667 ± 0.357 | — | not judged (1 run) | 0.079 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_019__A_046` | `openff230` | A_standard | 1/5 | -0.062 ± 0.564 | — | not judged (1 run) | 0.005 | 1 of 1 | 1 of 1 | 2.8 |
@@ -83,50 +83,75 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_020__A_026` | `gaff2` | A_standard | 1/5 | +0.982 ± 0.315 | — | not judged (1 run) | 0.043 | 0 of 1 | 1 of 1 | 2.5 |
 | `A_020__A_026` | `openff230` | A_standard | 1/5 | +1.757 ± 0.386 | — | not judged (1 run) | 0.155 | 0 of 1 | 1 of 1 | 3.1 |
 | `A_020__A_028` | `gaff2` | A_standard | 1/5 | -0.189 ± 0.350 | — | not judged (1 run) | 0.032 | 0 of 1 | 0 of 1 | 2.7 |
-| `A_020__A_028` | `openff230` | A_standard | 1/5 | +1.711 ± 0.402 | — | not judged (1 run) | 0.034 | 0 of 1 | — | 2.6 |
+| `A_020__A_028` | `openff230` | A_standard | 1/5 | +1.711 ± 0.402 | — | not judged (1 run) | 0.034 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_020__A_042` | `gaff2` | A_standard | 1/5 | +3.282 ± 1.164 | — | not judged (1 run) | 0.001 | 1 of 1 | 0 of 2 | 1.8 |
 | `A_020__A_042` | `openff230` | A_standard | 1/5 | +2.868 ± 0.253 | — | not judged (1 run) | 0.115 | 0 of 1 | 1 of 1 | 2.4 |
 | `A_020__A_044` | `gaff2` | A_standard | 1/5 | -1.609 ± 0.146 | — | not judged (1 run) | 0.296 | 0 of 1 | 1 of 4 | 3.1 |
+| `A_020__A_044` | `openff230` | A_standard | 1/5 | -0.748 ± 0.125 | — | not judged (1 run) | 0.363 | 0 of 1 | 1 of 2 | 2.9 |
 | `A_020__A_050` | `gaff2` | A_standard | 2/5 | +3.184 ± 0.423 | 0.423 | not judged (2 runs) | 0.066 | 0 of 2 | 0 of 2 | 3.7 |
+| `A_020__A_050` | `openff230` | A_standard | 1/5 | +2.127 ± 0.251 | — | not judged (1 run) | 0.083 | 0 of 1 | 1 of 1 | 2.6 |
 | `A_020__A_054` | `gaff2` | A_standard | 1/5 | -0.521 ± 0.177 | — | not judged (1 run) | 0.191 | 0 of 1 | — | 1.6 |
+| `A_020__A_054` | `openff230` | A_standard | 1/5 | -0.165 ± 0.152 | — | not judged (1 run) | 0.283 | 0 of 1 | — | 2.4 |
 | `A_021__A_032` | `gaff2` | A_standard | 1/5 | +1.130 ± 0.237 | — | not judged (1 run) | 0.115 | 0 of 1 | 0 of 3 | 1.9 |
+| `A_021__A_032` | `openff230` | A_standard | 1/5 | +0.894 ± 0.255 | — | not judged (1 run) | 0.061 | 0 of 1 | 0 of 2 | 2.8 |
 | `A_021__A_036` | `gaff2` | A_standard | 1/5 | +0.430 ± 0.176 | — | not judged (1 run) | 0.183 | 0 of 1 | — | 2.5 |
+| `A_021__A_036` | `openff230` | A_standard | 1/5 | -0.158 ± 0.146 | — | not judged (1 run) | 0.268 | 0 of 1 | — | 2.5 |
 | `A_021__A_044` | `gaff2` | A_standard | 1/5 | -0.767 ± 0.518 | — | not judged (1 run) | 0.036 | 0 of 1 | 0 of 1 | 2.4 |
+| `A_021__A_044` | `openff230` | A_standard | 1/5 | +0.404 ± 0.207 | — | not judged (1 run) | 0.147 | 0 of 1 | 0 of 1 | 2.5 |
 | `A_021__A_047` | `gaff2` | A_standard | 1/5 | +0.272 ± 0.276 | — | not judged (1 run) | 0.118 | 0 of 1 | 0 of 1 | 1.7 |
+| `A_021__A_047` | `openff230` | A_standard | 1/5 | +0.691 ± 0.209 | — | not judged (1 run) | 0.091 | 0 of 1 | 0 of 1 | 2.9 |
 | `A_022_R__A_031` | `gaff2` | B_extended | 1/5 | -1.025 ± 0.192 | — | not judged (1 run) | 0.234 | 0 of 1 | 0 of 1 | 2.4 |
 | `A_022_R__A_041_R` | `gaff2` | A_standard | 1/5 | +0.882 ± 0.274 | — | not judged (1 run) | 0.058 | 0 of 1 | — | 2.5 |
+| `A_022_R__A_041_R` | `openff230` | A_standard | 1/5 | +1.279 ± 0.213 | — | not judged (1 run) | 0.126 | 0 of 1 | — | 2.5 |
 | `A_022_R__A_049` | `gaff2` | C_heavy | 1/5 | +2.928 ± 0.141 | — | not judged (1 run) | 0.438 | 0 of 1 | 0 of 1 | 8.4 |
 | `A_022_S__A_031` | `gaff2` | B_extended | 1/5 | -2.029 ± 0.155 | — | not judged (1 run) | 0.248 | 0 of 1 | 0 of 1 | 3.8 |
 | `A_022_S__A_041_S` | `gaff2` | A_standard | 1/5 | +0.483 ± 0.252 | — | not judged (1 run) | 0.083 | 0 of 1 | — | 2.4 |
+| `A_022_S__A_041_S` | `openff230` | A_standard | 1/5 | -0.612 ± 0.180 | — | not judged (1 run) | 0.228 | 0 of 1 | — | 2.7 |
 | `A_022_S__A_049` | `gaff2` | C_heavy | 1/5 | +1.675 ± 0.216 | — | not judged (1 run) | 0.014 | 0 of 1 | 0 of 1 | 5.6 |
 | `A_023__A_037` | `gaff2` | B_extended | 1/5 | -0.825 ± 0.159 | — | not judged (1 run) | 0.288 | 0 of 1 | — | 3.9 |
 | `A_023__A_050` | `gaff2` | A_standard | 1/5 | +0.980 ± 0.256 | — | not judged (1 run) | 0.062 | 0 of 1 | 0 of 1 | 2.9 |
+| `A_023__A_050` | `openff230` | A_standard | 1/5 | +0.402 ± 0.191 | — | not judged (1 run) | 0.126 | 0 of 1 | 1 of 1 | 2.5 |
 | `A_025__A_043` | `gaff2` | A_standard | 1/5 | -0.913 ± 0.224 | — | not judged (1 run) | 0.120 | 0 of 1 | — | 1.9 |
+| `A_025__A_043` | `openff230` | A_standard | 1/5 | -0.163 ± 0.222 | — | not judged (1 run) | 0.114 | 0 of 1 | — | 2.7 |
 | `A_025__A_046` | `gaff2` | B_extended | 1/5 | +0.719 ± 1.015 | — | not judged (1 run) | 0.021 | 0 of 1 | — | 4.2 |
 | `A_027__A_035` | `gaff2` | A_standard | 1/5 | +0.344 ± 0.274 | — | not judged (1 run) | 0.170 | 0 of 1 | 4 of 4 | 2.7 |
+| `A_027__A_035` | `openff230` | A_standard | 1/5 | +0.258 ± 0.177 | — | not judged (1 run) | 0.159 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_027__A_048` | `gaff2` | A_standard | 1/5 | +0.956 ± 0.989 | — | not judged (1 run) | 0.003 | 1 of 1 | 2 of 2 | 1.7 |
+| `A_027__A_048` | `openff230` | A_standard | 1/5 | +2.617 ± 0.616 | — | not judged (1 run) | 0.011 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_027__A_052_q2` | `gaff2` | B_extended | 1/5 | +7.034 ± 5.065 | — | not judged (1 run) | 0.000 | 1 of 1 | 2 of 2 | 3.0 |
 | `A_027__A_053_R` | `gaff2` | C_heavy | 1/5 | +0.351 ± 0.160 | — | not judged (1 run) | 0.215 | 0 of 1 | 1 of 1 | 5.7 |
 | `A_027__A_053_S` | `gaff2` | C_heavy | 1/5 | +0.382 ± 0.153 | — | not judged (1 run) | 0.244 | 0 of 1 | 1 of 1 | 9.2 |
 | `A_027_q1__A_027` | `gaff2` | C_heavy | 1/5 | -8.838 ± 0.413 | — | not judged (1 run) | 0.099 | 0 of 1 | — | 8.9 |
 | `A_027_q1__A_029` | `gaff2` | A_standard | 1/5 | +0.746 ± 0.360 | — | not judged (1 run) | 0.036 | 0 of 1 | 1 of 1 | 2.5 |
+| `A_027_q1__A_029` | `openff230` | A_standard | 1/5 | +0.946 ± 0.406 | — | not judged (1 run) | 0.056 | 0 of 1 | 1 of 1 | 2.7 |
 | `A_027_q1__A_031` | `gaff2` | B_extended | 1/5 | -1.401 ± 1.941 | — | not judged (1 run) | 0.000 | 1 of 1 | 1 of 1 | 2.4 |
 | `A_027_q1__A_034` | `gaff2` | A_standard | 1/5 | +1.202 ± 0.745 | — | not judged (1 run) | 0.004 | 1 of 1 | 1 of 1 | 2.6 |
+| `A_027_q1__A_034` | `openff230` | A_standard | 1/5 | +3.031 ± 6.803 | — | not judged (1 run) | 0.000 | 1 of 1 | 1 of 1 | 2.8 |
 | `A_027_q1__A_051` | `gaff2` | C_heavy | 1/5 | +0.777 ± 0.198 | — | not judged (1 run) | 0.113 | 0 of 1 | 0 of 1 | 8.3 |
 | `A_027_q1__A_054` | `gaff2` | A_standard | 1/5 | -1.133 ± 0.414 | — | not judged (1 run) | 0.025 | 0 of 1 | 1 of 2 | 2.7 |
+| `A_027_q1__A_054` | `openff230` | A_standard | 1/5 | -0.158 ± 0.255 | — | not judged (1 run) | 0.059 | 0 of 1 | — | 2.5 |
 | `A_028__A_044` | `gaff2` | A_standard | 1/5 | +0.705 ± 0.334 | — | not judged (1 run) | 0.105 | 0 of 1 | 2 of 3 | 2.4 |
+| `A_028__A_044` | `openff230` | A_standard | 1/5 | +0.896 ± 0.244 | — | not judged (1 run) | 0.095 | 0 of 1 | 0 of 1 | 2.5 |
 | `A_028__A_045` | `gaff2` | C_heavy | 1/5 | +1.202 ± 0.462 | — | not judged (1 run) | 0.012 | 0 of 1 | 1 of 1 | 5.4 |
 | `A_029__A_033` | `gaff2` | A_standard | 1/5 | +3.848 ± 0.629 | — | not judged (1 run) | 0.020 | 0 of 1 | 0 of 1 | 1.7 |
+| `A_029__A_033` | `openff230` | A_standard | 1/5 | +0.232 ± 0.191 | — | not judged (1 run) | 0.200 | 0 of 1 | 1 of 1 | 2.8 |
 | `A_029__A_034` | `gaff2` | A_standard | 1/5 | +0.127 ± 0.128 | — | not judged (1 run) | 0.334 | 0 of 1 | 2 of 2 | 1.8 |
+| `A_029__A_034` | `openff230` | A_standard | 1/5 | +0.586 ± 0.205 | — | not judged (1 run) | 0.099 | 0 of 1 | 2 of 2 | 2.6 |
 | `A_030__A_031` | `gaff2` | C_heavy | 1/5 | -3.554 ± 0.389 | — | not judged (1 run) | 0.040 | 0 of 1 | 0 of 1 | 8.1 |
 | `A_031__A_037` | `gaff2` | A_standard | 1/5 | +2.139 ± 0.259 | — | not judged (1 run) | 0.157 | 0 of 1 | 1 of 1 | 2.5 |
+| `A_031__A_037` | `openff230` | A_standard | 1/5 | +1.647 ± 0.130 | — | not judged (1 run) | 0.215 | 0 of 1 | — | 3.2 |
 | `A_031__A_049` | `gaff2` | C_heavy | 1/5 | +5.569 ± 0.131 | — | not judged (1 run) | 0.302 | 0 of 1 | 0 of 2 | 8.8 |
 | `A_031__A_054` | `gaff2` | A_standard | 1/5 | +0.598 ± 0.340 | — | not judged (1 run) | 0.070 | 0 of 1 | 1 of 1 | 2.4 |
+| `A_031__A_054` | `openff230` | A_standard | 1/5 | +0.514 ± 0.201 | — | not judged (1 run) | 0.106 | 0 of 1 | — | 2.6 |
 | `A_032__A_044` | `gaff2` | A_standard | 1/5 | +2.419 ± 0.210 | — | not judged (1 run) | 0.120 | 0 of 1 | 0 of 1 | 2.4 |
+| `A_032__A_044` | `openff230` | A_standard | 1/5 | +3.031 ± 0.247 | — | not judged (1 run) | 0.160 | 0 of 1 | 0 of 1 | 3.0 |
 | `A_032__A_047` | `gaff2` | A_standard | 1/5 | +1.209 ± 0.158 | — | not judged (1 run) | 0.244 | 0 of 1 | 0 of 1 | 1.9 |
+| `A_032__A_047` | `openff230` | A_standard | 1/5 | +1.659 ± 0.171 | — | not judged (1 run) | 0.208 | 0 of 1 | 0 of 1 | 3.2 |
 | `A_033__A_048` | `gaff2` | C_heavy | 1/5 | -2.481 ± 0.482 | — | not judged (1 run) | 0.096 | 0 of 1 | — | 9.5 |
 | `A_033__A_052` | `gaff2` | A_standard | 1/5 | -0.053 ± 0.145 | — | not judged (1 run) | 0.257 | 0 of 1 | 0 of 1 | 1.9 |
+| `A_033__A_052` | `openff230` | A_standard | 1/5 | +1.840 ± 0.179 | — | not judged (1 run) | 0.170 | 0 of 1 | 0 of 1 | 3.1 |
 | `A_035__A_048` | `gaff2` | A_standard | 1/5 | +1.910 ± 3.166 | — | not judged (1 run) | 0.000 | 1 of 1 | 2 of 2 | 2.8 |
+| `A_035__A_048` | `openff230` | A_standard | 1/5 | +4.620 ± 0.332 | — | not judged (1 run) | 0.048 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_035__A_052_q2` | `gaff2` | A_standard | 1/5 | +4.154 ± 2.130 | — | not judged (1 run) | 0.001 | 1 of 1 | 2 of 2 | 3.0 |
 | `A_035__A_053_R` | `gaff2` | C_heavy | 1/5 | +0.024 ± 0.160 | — | not judged (1 run) | 0.188 | 0 of 1 | 1 of 1 | 5.9 |
 | `A_035__A_053_S` | `gaff2` | C_heavy | 1/5 | -0.174 ± 0.156 | — | not judged (1 run) | 0.234 | 0 of 1 | 1 of 1 | 3.7 |
@@ -149,17 +174,22 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 
 | triangle | FF | sum of ΔΔG | σ | closes |
 |---|---|---|---|---|
+| A_021 – A_032 – A_044 | `openff230` | +3.521 | 0.411 | **no** |
+| A_018 – A_033 – A_052 | `openff230` | +3.699 | 0.447 | **no** |
 | A_002 – A_023 – A_050 | `gaff2` | -3.571 | 0.439 | **no** |
 | A_021 – A_032 – A_044 | `gaff2` | +4.316 | 0.607 | **no** |
+| A_020 – A_028 – A_044 | `openff230` | +3.355 | 0.487 | **no** |
 | A_020 – A_044 – A_050 | `gaff2` | -3.247 | 0.495 | **no** |
 | A_022_S – A_031 – A_049 | `gaff2` | +1.865 | 0.296 | **no** |
 | A_005 – A_029 – A_033 | `gaff2` | +4.164 | 0.691 | **no** |
 | A_022_R – A_031 – A_049 | `gaff2` | +1.616 | 0.272 | **no** |
 | A_006 – A_021 – A_032 | `gaff2` | +3.006 | 0.545 | **no** |
 | A_021 – A_032 – A_047 | `gaff2` | +2.067 | 0.397 | **no** |
+| A_021 – A_032 – A_047 | `openff230` | +1.862 | 0.371 | **no** |
 | A_020 – A_028 – A_044 | `gaff2` | +2.125 | 0.505 | **no** |
 | A_015 – A_020 – A_042 | `gaff2` | +4.422 | 1.263 | **no** |
 | A_014 – A_019 – A_046 | `gaff2` | -2.926 | 0.902 | **no** |
+| A_027 – A_035 – A_048 | `openff230` | +2.261 | 0.722 | **no** |
 | A_012 – A_030 – A_031 | `gaff2` | -1.379 | 0.494 | **no** |
 | A_020 – A_042 – A_044 | `gaff2` | +3.199 | 1.205 | **no** |
 | A_001 – A_007 – A_014 | `gaff2` | -2.531 | 0.983 | **no** |
@@ -170,12 +200,15 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | A_009 – A_036 – A_039 | `gaff2` | -0.822 | 0.405 | **no** |
 | A_014 – A_019 – A_046 | `openff230` | +2.008 | 1.022 | yes |
 | A_028 – A_044 – A_045 | `gaff2` | +1.434 | 0.750 | yes |
+| A_005 – A_029 – A_034 | `openff230` | +0.612 | 0.330 | yes |
 | A_015 – A_020 – A_042 | `openff230` | +1.066 | 0.603 | yes |
 | A_007 – A_031 – A_037 | `gaff2` | -0.753 | 0.436 | yes |
 | A_004 – A_012 – A_040 | `gaff2` | -0.628 | 0.463 | yes |
 | A_016 – A_020 – A_026 | `openff230` | +1.525 | 1.213 | yes |
 | A_008 – A_028 – A_044 | `gaff2` | -0.528 | 0.460 | yes |
+| A_015 – A_020 – A_044 | `openff230` | -0.654 | 0.754 | yes |
 | A_007 – A_010 – A_014 | `gaff2` | +0.230 | 0.275 | yes |
+| A_002 – A_020 – A_050 | `openff230` | +0.339 | 0.412 | yes |
 | A_015 – A_042 – A_044 | `gaff2` | -2.571 | 3.552 | yes |
 | A_027 – A_035 – A_053_S | `gaff2` | -0.212 | 0.350 | yes |
 | A_027 – A_048 – A_052_q2 | `gaff2` | -2.727 | 5.226 | yes |
@@ -185,15 +218,18 @@ Generated 2026-12-27 05:00 by `scripts/10_status.py` from the files on disk. Do 
 | A_027 – A_035 – A_048 | `gaff2` | +1.298 | 3.328 | yes |
 | A_015 – A_020 – A_044 | `gaff2` | -1.348 | 3.559 | yes |
 | A_035 – A_048 – A_052_q2 | `gaff2` | +1.107 | 3.903 | yes |
+| A_027_q1 – A_029 – A_034 | `openff230` | -1.499 | 6.818 | yes |
 | A_027_q1 – A_031 – A_054 | `gaff2` | +0.330 | 2.014 | yes |
 | A_005 – A_029 – A_034 | `gaff2` | +0.029 | 0.274 | yes |
+| A_002 – A_023 – A_050 | `openff230` | +0.032 | 0.383 | yes |
+| A_005 – A_029 – A_033 | `openff230` | -0.021 | 0.337 | yes |
 | A_027 – A_035 – A_053_R | `gaff2` | +0.017 | 0.355 | yes |
 
 ## Cost by tier
 
 | tier | edges | runs finished | hours per run | left |
 |---|---|---|---|---|
-| A_standard | 57 | 84/570 | 2.48 (measured on 83) | 1207 GPU-h |
+| A_standard | 57 | 109/570 | 2.53 (measured on 108) | 1169 GPU-h |
 | B_extended | 28 | 28/280 | 3.36 (measured on 28) | 847 GPU-h |
 | C_heavy | 23 | 23/230 | 7.65 (measured on 23) | 1583 GPU-h |
 
