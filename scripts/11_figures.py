@@ -25,6 +25,7 @@ a protocol is sound in Gapsys 2020 (Chem Sci 11, 1140), Wang 2015 (JACS 137,
   3  work-distribution diagnostics      overlap against hysteresis, per leg
   4  the ranking                        per-compound dG from the network MLE
   5  the network, coloured by doubt     where in the map the disagreement is
+  6  the noise floor                    what two runs of ONE force field do
 
 Written as static images on purpose: they go in the method report and in
 notes/, where there is no hover layer to fall back on, so every figure carries
@@ -539,9 +540,131 @@ def fig_network(d: dict) -> None:
              fontsize=7.5, color=GREY)
     save(fig, "fig5_network_doubt.png")
 
+# ------------------------------------------- 6. is the ranking even real? ---
+
+def fig_noise(d: dict) -> None:
+    """Figure 4 says the two force fields rank the compounds differently.
+    This figure asks whether that means anything yet.
+
+    The test: take one force field's own MLE as the truth, regenerate its
+    edges from it, add to each edge the noise that its own cycle closure says
+    it carries (var(triangle sum) = 3 sigma^2), and run the MLE twice, each
+    with its own draw. Those two rankings come from the SAME force field, so
+    any disagreement between them is noise and nothing else. If the measured
+    gaff2-against-openff tau sits inside that distribution, the campaign
+    cannot yet tell the two force fields apart -- what it is measuring is its
+    own scatter. The second panel is the same null at sigma/sqrt(n): what
+    replicates would buy, IF the error averages down, which is an upper bound
+    (anything systematic stays)."""
+    from scipy import stats as sps
+    sub = _load("sub09p_n", SCRIPTS / "09p_assemble_submission.py")
+    rng = np.random.default_rng(20261229)
+    cl = d["st"]["closures"]
+
+    def edges_of(ff):
+        out = []
+        for (e, f), r in d["st"]["results"].items():
+            if f != ff or r["ddG_mean_kcal"] is None:
+                continue
+            a, b = d["ends"][e]
+            out.append([a, b, r["ddG_mean_kcal"], r["ddG_err_kcal"] or 0.05])
+        return out
+
+    sig, base = {}, {}
+    for ff in FFS:
+        v = [c["sum"] for c in cl if c["ff"] == ff]
+        if len(v) < 3 or not edges_of(ff):
+            continue
+        sig[ff] = math.sqrt(sum(x * x for x in v) / len(v)) / math.sqrt(3)
+        base[ff] = sub.run_mle(edges_of(ff))[0]
+    if len(base) < 2:
+        print("    need both force fields; skipping")
+        return
+    shared = sorted(set.intersection(*(set(v) for v in base.values())))
+    obs = sps.kendalltau([base["gaff2"][k] for k in shared],
+                         [base["openff230"][k] for k in shared]).statistic
+
+    def null(ff, n_rep, draws):
+        dg, s = base[ff], sig[ff] / math.sqrt(n_rep)
+        truth = [[a, b, dg[b] - dg[a], e] for a, b, _, e in edges_of(ff)]
+        out = []
+        for _ in range(draws):
+            two = [sub.run_mle([[a, b, x + rng.normal(0, s), e]
+                                for a, b, x, e in truth])[0] for _ in range(2)]
+            ks = [k for k in shared if k in two[0] and k in two[1]]
+            out.append(sps.kendalltau([two[0][k] for k in ks],
+                                      [two[1][k] for k in ks]).statistic)
+        return np.array(out)
+
+    fig, (ax, axr) = plt.subplots(
+        1, 2, figsize=(10.4, 4.2), gridspec_kw={"width_ratios": [1.3, 1]})
+    bins = np.arange(0.0, 1.0, 0.04)
+    recede(ax, "y")
+    for ff in FFS:
+        t = null(ff, 1, 60)
+        # Outlines, not two translucent fills: overlaid fills made a third
+        # colour that belongs to neither force field.
+        ax.hist(t, bins=bins, color=C[ff], alpha=0.16)
+        ax.hist(t, bins=bins, histtype="step", color=C[ff], linewidth=1.8,
+                label=f"{ff} against itself, σ = {sig[ff]:.2f}  "
+                      f"(median {np.median(t):.2f})")
+        sig[ff + "_p"] = (t <= obs).mean()
+    top = ax.get_ylim()[1] * 1.3
+    ax.set_ylim(0, top)
+    ax.axvline(obs, color=BAD, lw=1.6)
+    ax.annotate(f"measured,\nGAFF2 vs OpenFF:\nτ = {obs:.2f}",
+                (obs, top * 0.60), xytext=(-8, 0), textcoords="offset points",
+                color=BAD, fontsize=8.5, va="top", ha="right", linespacing=1.5)
+    ps = sorted(sig[ff + "_p"] for ff in FFS)
+    ax.annotate(f"noise alone lands this low\nin {ps[0] * 100:.0f}–"
+                f"{ps[-1] * 100:.0f}% of draws",
+                (0.985, 0.62), xycoords="axes fraction", ha="right", va="top",
+                fontsize=8, color=GREY, linespacing=1.6)
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("Kendall τ between two rankings")
+    ax.set_ylabel("draws")
+    ax.set_title("Two measurements of ONE force field disagree this much",
+                 loc="left")
+    ax.legend(loc="upper left", fontsize=7.5)
+
+    reps = (1, 2, 3, 5)
+    recede(axr, "y")
+    for ff in FFS:
+        med, lo5, hi95 = [], [], []
+        for n_rep in reps:
+            t = null(ff, n_rep, 40)
+            med.append(np.median(t))
+            lo5.append(np.percentile(t, 5)); hi95.append(np.percentile(t, 95))
+        axr.fill_between(reps, lo5, hi95, color=C[ff], alpha=0.16, lw=0)
+        axr.plot(reps, med, color=C[ff], lw=2, marker="o" if ff == "gaff2" else "^",
+                 ms=6, label=ff)
+    axr.axhline(obs, color=BAD, lw=1.2, ls="--")
+    axr.annotate("where the measurement is now", (5.08, obs),
+                 xytext=(0, -10), textcoords="offset points", ha="right",
+                 va="top", fontsize=7.5, color=BAD)
+    axr.set_xticks(reps)
+    axr.set_xlim(0.7, 5.3)
+    axr.set_ylim(0, 1)
+    axr.set_xlabel("replicates per edge")
+    axr.set_ylabel("τ the noise alone allows")
+    axr.set_title("What replicates would buy (upper bound)", loc="left")
+    axr.legend(loc="lower right", fontsize=8)
+
+    fig.suptitle("The ranking is noise-limited: how much of figure 4's "
+                 "disagreement is the measurement itself", x=0.012, ha="left",
+                 fontsize=10)
+    fig.text(0.012, -0.03,
+             "σ per edge comes from each force field's own cycle closure, "
+             "which measures statistical and sampling error together. The "
+             "σ/√n curve assumes all of it averages down; anything systematic "
+             "— force field, protonation, a wrong pose — does not, so the "
+             "right-hand panel is a ceiling, not a forecast.",
+             fontsize=7.5, color=GREY)
+    save(fig, "fig6_noise_floor.png")
+
 
 FIGURES = {1: fig_forcefields, 2: fig_closure, 3: fig_work,
-           4: fig_ranking, 5: fig_network}
+           4: fig_ranking, 5: fig_network, 6: fig_noise}
 
 
 def main() -> None:
