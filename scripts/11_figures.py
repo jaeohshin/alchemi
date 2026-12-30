@@ -428,15 +428,13 @@ def fig_ranking(d: dict) -> None:
         far = np.argsort(moved)[-4:]
         axr.scatter(ra[far], rb[far], s=30, facecolor="none", edgecolor=BAD,
                     linewidth=1.4, zorder=4)
-        # All four sit in the same corner, so the labels go in a column of
-        # their own in the empty space above the band, each on a leader line.
-        for j, i in enumerate(far[np.argsort(-rb[far])]):
+        for i in far:
+            right_side = (ra[i] < n * 0.25) if rb[i] > ra[i] else (ra[i] < n * 0.82)
+            dx = 7 if right_side else -7
             axr.annotate(order[i].replace("A_", ""), (ra[i], rb[i]),
-                         textcoords="axes fraction",
-                         xytext=(0.26, 0.955 - 0.052 * j),
-                         ha="left", va="center", fontsize=7.5, color=BAD,
-                         arrowprops={"arrowstyle": "-", "color": BAD,
-                                     "lw": 0.6, "shrinkA": 2, "shrinkB": 4})
+                         textcoords="offset points", xytext=(dx, 0),
+                         ha="left" if right_side else "right", va="center",
+                         fontsize=7.5, color=BAD, fontweight="bold")
         axr.set_xlim(0.5, n + 0.5); axr.set_ylim(0.5, n + 0.5)
         axr.set_aspect("equal")
         axr.set_xlabel("rank in GAFF2  (1 = tightest)")
@@ -609,16 +607,20 @@ def fig_noise(d: dict) -> None:
                 label=f"{ff} against itself, σ = {sig[ff]:.2f}  "
                       f"(median {np.median(t):.2f})")
         sig[ff + "_p"] = (t <= obs).mean()
-    top = ax.get_ylim()[1] * 1.3
+    top = ax.get_ylim()[1] * 1.35
     ax.set_ylim(0, top)
     ax.axvline(obs, color=BAD, lw=1.6)
+    put_right = obs >= 0.45
     ax.annotate(f"measured,\nGAFF2 vs OpenFF:\nτ = {obs:.2f}",
-                (obs, top * 0.60), xytext=(-8, 0), textcoords="offset points",
-                color=BAD, fontsize=8.5, va="top", ha="right", linespacing=1.5)
+                (obs, top * (0.86 if put_right else 0.60)),
+                xytext=(8 if put_right else -8, 0), textcoords="offset points",
+                color=BAD, fontsize=8.5, va="top",
+                ha="left" if put_right else "right", linespacing=1.45)
     ps = sorted(sig[ff + "_p"] for ff in FFS)
-    ax.annotate(f"noise alone lands this low\nin {ps[0] * 100:.0f}–"
-                f"{ps[-1] * 100:.0f}% of draws",
-                (0.985, 0.62), xycoords="axes fraction", ha="right", va="top",
+    p_lo, p_hi = round(ps[0] * 100), round(ps[-1] * 100)
+    p_txt = f"{p_lo}%" if p_lo == p_hi else f"{p_lo}–{p_hi}%"
+    ax.annotate(f"noise alone lands this low\nin {p_txt} of draws",
+                (0.985, 0.56), xycoords="axes fraction", ha="right", va="top",
                 fontsize=8, color=GREY, linespacing=1.6)
     ax.set_xlim(0, 1)
     ax.set_xlabel("Kendall τ between two rankings")

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>DENV-2 NS2B-NS3 RBFE 캠페인 — 1차 전수 계산 완료 정리</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 16mm 16mm; }
+  :root { --ink:#191919; --grey:#5c5c5c; --faint:#e6e6e6;
+          --blue:#257de0; --orange:#f47230; --red:#dc3c3d; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Sans CJK KR", "Noto Sans KR", sans-serif;
+         color: var(--ink); font-size: 10.1pt; line-height: 1.55; margin:0; }
+  h1 { font-size: 19pt; line-height:1.3; margin: 0 0 6px; letter-spacing:-0.3px; }
+  h2 { font-size: 13pt; margin: 22px 0 7px; padding-top: 7px;
+       border-top: 2px solid var(--ink); }
+  h3 { font-size: 11pt; margin: 15px 0 4px; }
+  p  { margin: 0 0 9px; }
+  .sub { color: var(--grey); font-size: 9.4pt; margin-bottom: 18px; }
+  .lede { font-size: 11pt; background:#f6f8fb; border-left:3px solid var(--blue);
+          padding: 12px 14px; margin: 14px 0 20px; }
+  .lede b { color:#15489e; }
+  figure { margin: 11px 0 13px; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--faint); }
+  figcaption { font-size: 8.8pt; color: var(--grey); margin-top: 5px;
+               line-height: 1.5; }
+  figcaption b { color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; font-size: 9.3pt;
+          margin: 10px 0 14px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--faint); }
+  th { background:#f4f4f4; font-weight:600; border-bottom:1px solid #c9c9c9; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  ul, ol { margin: 0 0 10px; padding-left: 19px; }
+  li { margin-bottom: 4px; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.9pt;
+         background:#f4f4f4; padding: 1px 4px; border-radius:3px; }
+  .note { font-size: 9pt; color: var(--grey); border-left:2px solid var(--faint);
+          padding-left: 10px; margin: 10px 0 14px; }
+  .key { background:#fff6f6; border-left:3px solid var(--red); padding:12px 14px;
+         margin:14px 0; }
+  h2, h3 { page-break-after: avoid; break-after: avoid; }
+  figure + p, figcaption { page-break-before: avoid; }
+  /* The two widest figures get a landscape page, so their axis labels stay
+     readable instead of being squeezed into the text column. */
+  @page wide { size: A4 landscape; margin: 14mm; }
+  /* The whole sub-section moves to the landscape page -- heading, figure and
+     the paragraph that reads it -- so nothing is left stranded behind. */
+  .wide { page: wide; page-break-before: always; }
+  .wide h3 { margin-top: 0; }
+  .wide figure { margin: 10px 0 12px; }
+  .wide img { width: 100%; max-height: 133mm; object-fit: contain; }
+  .wide figcaption { font-size: 9.2pt; }
+  .foot { margin-top: 26px; padding-top: 8px; border-top:1px solid var(--faint);
+          font-size: 8.6pt; color: var(--grey); }
+</style>
+</head>
+<body>
+
+<h1>DENV-2 NS2B-NS3 프로테아제 RBFE 캠페인<br>1차 전수 계산 완료 정리</h1>
+<div class="sub">
+  Alchemistry 2027 Antiviral Blind Challenge · 2026-12-30 기준 (216/216 완료) ·
+  GROMACS 2025.6 + pmx 비평형 스위칭 · 리포지토리 <code>jaeohshin/alchemi</code>
+</div>
+
+<div class="lede">
+<b>한 문장 요약.</b> 네트워크 전체를 두 force field로 한 번씩 돌리는 1차 계산이
+<b>216개 중 216개 전부 끝났고</b>, 미완료였던 전하 다리들이 닫히면서 두 force field 사이의
+순위 상관은 Kendall τ = <b>0.54</b>(어제 0.32), Spearman ρ = <b>0.69</b>(어제 0.34)로 올라섰습니다.
+이 τ = 0.54는 <b>같은 force field를 두 번 측정했을 때 나오는 잡음 분포의 한가운데(중앙값 0.52)</b>에
+있으므로, 지금 순위 차이는 물리가 아니라 1회 반복의 통계 잡음만으로 설명됩니다 — 다음 자원은
+force field 선택이 아니라 반복 횟수를 늘리는 데 써야 합니다.
+</div>
+
+<h2>1. 지금까지 한 일</h2>
+
+<p>2026-12-24에 확정한 설정으로 네트워크의 모든 에지를 두 force field로 한 번씩(replicate 1)
+계산하는 1차 전수 패스가 2026-12-30 14:29 클러스터 <code>syntax</code>의 마지막 run 종료와 함께
+100% 완료되었습니다. 이전 설정으로 돌린 40개 run(125 GPU-시간)은
+<code>outputs/pmx_runs_earlier/</code>로 분리해 두었고 아래 숫자에는 들어가지 않습니다.</p>
+
+<table>
+<tr><th>항목</th><th class="n">값</th><th>비고</th></tr>
+<tr><td>네트워크</td><td class="n">55 노드 / 108 에지</td><td>화합물 50개, 독립 사이클 54개, 삼각형 36개</td></tr>
+<tr><td>1차 계산 분량</td><td class="n">216 run</td><td>108 에지 × force field 2종 (replicate 1)</td></tr>
+<tr><td>완료</td><td class="n">216 / 216 (100%)</td><td>실행 중 0, 대기 0 — 추가 r2 1건 포함 시 현 설정 누적 217 run</td></tr>
+<tr><td>gaff2</td><td class="n">108 / 108</td><td>A 57/57, B 28/28, C 23/23 완료</td></tr>
+<tr><td>openff230</td><td class="n">108 / 108</td><td>A 57/57, B 28/28, C 23/23 완료 (어제 남은 C 12개 완주)</td></tr>
+<tr><td>누적 계산량</td><td class="n">933 GPU-시간</td><td>A 292 h, B 225 h, C 416 h (현 설정 217 run 실측 합계)</td></tr>
+<tr><td>run 1개 평균</td><td class="n">A 2.56 h · B 4.01 h · C 9.03 h</td><td>실측 평균 (중앙값은 A 2.63 h · B 3.99 h · C 9.38 h)</td></tr>
+<tr><td>계산을 돌린 곳</td><td class="n">syntax 175 · ada 37 · desktop 4</td><td>공유 작업목록(09v)으로 중복 없이 분배, 로컬(09q)로 전량 수집 완료</td></tr>
+<tr><td>실패</td><td class="n">3건</td><td>각 1회 실패 후 재실행으로 전부 복구, 포기한 에지 없음</td></tr>
+</table>
+
+<p>1차 목록이 모두 끝남에 따라 자동 제출기(<code>09w_dispatch.py</code>)는 설정대로 새 작업 제출을
+멈춘 상태입니다. 중간 제출 마감(2027-01-15, 16일 남음)과 최종 마감(2027-03-25, 85일 남음)까지는
+충분한 여유가 있습니다.</p>
+
+<h2>2. 이 분야는 이런 결과를 어떻게 보여주는가</h2>
+
+<p>RBFE 네트워크 결과를 보여주는 표준 도구는 사실상 <b>cinnabar</b> 하나로
+수렴해 있고, 거기서 그리는 그림은 두 갈래입니다.</p>
+
+<ul>
+<li><b>실험값이 있을 때</b> — 예측 대 실험 산점도 두 장(에지별 ΔΔG, 화합물별 ΔG)에
+RMSE·MUE·Kendall τ·R²를 붙입니다. 논문에 실리는 그림은 거의 전부 이것입니다.</li>
+<li><b>실험값이 없을 때</b> — 위 그림을 그릴 수 없으므로 <b>내부 일관성</b>만으로
+판단합니다. 사이클 닫힘, 정·역방향 일 분포의 겹침과 히스테리시스, 반복 계산 사이의
+흩어짐, 서로 다른 force field 사이의 일치도, 그리고 네트워크 그래프 자체에
+의심스러운 에지를 색으로 표시하는 지도.</li>
+</ul>
+
+<p>이번 대회는 블라인드라 결합친화도가 2027-03-25까지 공개되지 않습니다. 즉 우리는
+두 번째 경우이고, 예측 대 실험 그림은 <b>그릴 수 없습니다</b>. 그래서 아래 여섯 장은
+전부 "맞았나"가 아니라 "자기모순이 없나"를 묻는 그림입니다. 같은 종류의 그림이
+Gapsys 2020 (Chem Sci 11, 1140), Wang 2015 (JACS 137, 2695), Wan 2023 (JCTC 19, 7846)에서
+프로토콜의 타당성을 주장하는 근거로 쓰입니다.</p>
+
+<h2>3. 결과</h2>
+
+<h3>3.1 두 force field를 에지별로 맞대본 것</h3>
+<figure>
+  <img src="../../outputs/figures/fig1_force_fields.png" alt="force field 비교">
+  <figcaption><b>그림 1.</b> 양쪽 다 끝난 108개 전체 에지. 차이의 중앙값 0.84 kcal/mol(평균 1.13),
+  60개(56%)가 1 kcal/mol 이내, 90개(83%)가 2 이내. 가장 많이 벌어진 쪽은
+  A_027_q1–A_027 (4.59), A_014–A_046 (4.00), A_029–A_033 (3.62),
+  A_028–A_045 (3.11), A_014–A_044 (2.78), A_027–A_052_q2 (2.76).</figcaption>
+</figure>
+
+<p>두 force field는 같은 물리적 질문에 대한 독립적인 두 답이므로, 둘 사이의 흩어짐은
+<b>하나만 썼을 때 틀릴 수 있는 폭의 하한</b>입니다. 어제 마지막으로 끝난 전하 변환 다리
+<code>A_027_q1–A_027</code>이 가장 큰 차이(4.59 kcal/mol)를 보였으며, 전체 분포의 중앙값(0.84)은
+어제 96개 에지 시점(0.81)과 거의 같습니다. Gapsys 2020이 GAFF와 CGenFF 중 하나를 고르는 대신
+평균을 쓴 이유가 이 산포에 있습니다.</p>
+
+<h3>3.2 사이클 닫힘</h3>
+<figure>
+  <img src="../../outputs/figures/fig2_cycle_closure.png" alt="사이클 닫힘">
+  <figcaption><b>그림 2.</b> 삼각형을 한 바퀴 돌면 합이 0이어야 하며, 남는 값이 계산 자신의 오차입니다.
+  gaff2: 36개 중 19개가 2σ 밖, |합| 중앙값 1.36, RMS 2.14, 최악 4.42.
+  openff230: 36개 중 12개가 2σ 밖, |합| 중앙값 0.92, RMS 1.60, 최악 3.70.</figcaption>
+</figure>
+
+<p>실험값도 두 번째 방법도 필요 없는 열역학 사이클 자체의 검사입니다. 삼각형 합의 분산은 3σ²이므로,
+RMS 2.14는 <code>gaff2</code> 에지 하나가 <b>±1.24 kcal/mol</b>의 자체 오차를 지고 있다는 뜻이고,
+36개가 모두 완성된 <code>openff230</code>은 <b>±0.92 kcal/mol</b>(RMS 1.60)로 어제(±0.96)보다도 더 안정적입니다.</p>
+
+<h3>3.3 일 분포의 겹침과 히스테리시스</h3>
+<figure>
+  <img src="../../outputs/figures/fig3_work_distributions.png" alt="일 분포 진단">
+  <figcaption><b>그림 3.</b> 끝난 217개 run의 434개 leg. 정·역방향 일 분포가 겹쳐야 BAR가 추정할 것이
+  생깁니다. 경고선(겹침 0.01) 아래는 22개(5%)뿐이고 겹침 중앙값은 0.24. 히스테리시스 중앙값은 복합체 7.0, 물 2.4 kcal/mol.</figcaption>
+</figure>
+
+<p>겹침이 가장 나쁜 leg(<code>A_027–A_052_q2</code>, <code>A_035–A_048</code>, <code>A_027_q1–A_031</code>,
+<code>A_027_q1–A_034</code>, <code>A_028–A_045</code>)는 전부 복합체 쪽이고, <b>그림 1에서 두 force field가 크게
+어긋난 에지들과 겹칩니다.</b> 즉 그 불일치는 물리 차이보다 복합체 샘플링 부족 신호에 가깝습니다. 등급별 히스테리시스
+중앙값은 A 3.9, B 4.6, C 4.2 kcal/mol로 큰 섭동에 더 긴 스위치를 배정한 덕분에 무거운 등급에서도 소산 일이 늘지 않았습니다.</p>
+
+<section class="wide">
+<h3>3.4 대회가 실제로 채점하는 것: 순위</h3>
+<figure>
+  <img src="../../outputs/figures/fig4_ranking.png" alt="순위">
+  <figcaption><b>그림 4.</b> 네트워크 전체(108개 에지)를 한꺼번에 쓰는 cinnabar 최대우도 추정으로
+  55개 모든 화학종의 ΔG를 뽑은 결과. 두 force field 사이의 Kendall τ = 0.54, Spearman ρ = 0.69,
+  순위 이동 중앙값 8등, 최악 34등.</figcaption>
+</figure>
+
+<p>어제(204/216 시점: 공통 53종, τ = 0.32, ρ = 0.34, 최악 49등)와 비교해 <b>순위 일치도가 크게
+올라갔습니다.</b> 어제는 <code>openff230</code>에서 +1 주 네트워크와 +2 전하 섬을 잇는 전하 다리 4개 중
+3개(<code>A_027_q1–A_027</code>, <code>A_033–A_048</code>, <code>A_052–A_052_q2</code>)가 미완료여서
++2 섬 전체가 다리 하나에만 매달린 채 오프셋이 흔들렸는데, 오늘 네 다리가 모두 닫히면서 +2 섬의
+최상위권 화학종들(<code>027</code>, <code>053_S</code>, <code>035</code>, <code>053_R</code>)이 양쪽
+force field에서 나란히 맨 위로 정렬되었습니다. 완주 후에도 순위가 가장 크게 움직인 네 화학종
+(<code>052_q2</code> 34등, <code>048</code> 29등, <code>015</code> 26등, <code>052</code> 23등)은
+3.3에서 겹침이 나빴던 바로 그 에지들에 걸려 있습니다.</p>
+
+</section>
+
+<section class="wide">
+<h3>3.5 네트워크 지도</h3>
+<figure>
+  <img src="../../outputs/figures/fig5_network_doubt.png" alt="네트워크 지도">
+  <figcaption><b>그림 5.</b> 55개 화학종, 108개 에지 전 구간 완주 지도. 에지 색과 두께는 두 force field가
+  그 에지에서 얼마나 벌어졌는지이며, 2.5 kcal/mol 이상 벌어진 8개 에지는 붉게 표시하고 값을 적었습니다.
+  점선 보라색은 전하 다리, 미완료 에지는 0개입니다.</figcaption>
+</figure>
+
+<p>108개 에지가 모두 채워진 뒤에도 불일치는 무작위로 흩어져 있지 않습니다. <b>+2 전하 섬과 전하 다리
+주변</b>(<code>027_q1–027</code> 4.6, <code>029–033</code> 3.6, <code>027–052_q2</code> 2.8,
+<code>035–048</code> 2.7)에 한 뭉치, <b>014/046/044/020/028/045 주변</b>(<code>014–046</code> 4.0,
+<code>028–045</code> 3.1, <code>014–044</code> 2.8, <code>015–020</code> 2.7)에 또 한 뭉치로 몰려 있습니다.
+반복 계산을 어디에 우선 투입할지는 이 지도가 그대로 보여 줍니다.</p>
+
+</section>
+
+<h3>3.6 그 순위 차이는 진짜인가</h3>
+<figure>
+  <img src="../../outputs/figures/fig6_noise_floor.png" alt="잡음 바닥">
+  <figcaption><b>그림 6.</b> 한 force field의 최대우도 결과를 참값으로 두고, 그 force field 자신의
+  사이클 닫힘이 말하는 크기의 잡음(σ = 1.24 / 0.92 kcal/mol)을 에지마다 독립적으로 두 번 얹어
+  최대우도를 두 번 돌린 결과. 두 순위는 <b>같은 force field</b>에서 나왔으므로 둘의 불일치는 전부 잡음입니다.</figcaption>
+</figure>
+
+<div class="key">
+<p><b>핵심 결과.</b> 같은 force field를 두 번 측정해도 Kendall τ는 중앙값
+<b>0.52</b>(<code>gaff2</code> 0.52, <code>openff230</code> 0.52)밖에 나오지 않습니다. 완주된 실제
+두 force field 사이의 측정값 <b>τ = 0.54</b>는 이 잡음 분포의 정중앙에 놓여 있습니다(잡음만으로도
+58%의 추출에서 τ ≤ 0.54가 나옴).</p>
+<p style="margin-bottom:0">읽는 법: 어제 미완성 네트워크(τ = 0.32, 하위 5–7%)에서는 잡음 외에
+실제 force field 차이가 섞여 있을 여지가 보였으나, <b>전하 다리까지 모두 닫힌 완주 데이터에서는
+두 force field의 순위 차이가 1회 측정의 통계 잡음 분포와 전혀 구별되지 않습니다.</b></p>
+</div>
+
+<p>오른쪽 패널은 같은 계산을 σ/√n으로 돌린 것, 즉 반복을 늘리면 순위가 얼마나
+단단해지는지입니다. 반복 1회에서 τ ≈ 0.52–0.54, 2회에서 0.61–0.63, 3회에서 0.68, 5회에서 0.75–0.76.
+<b>단, 이것은 천장이지 예측이 아닙니다.</b> 오차가 전부 통계적이어서 평균으로
+줄어든다고 가정한 값이고, force field·양성자화 상태·잘못된 결합 자세처럼 계통적인
+것은 아무리 반복해도 줄지 않습니다.</p>
+
+<h2>4. 여기서 나오는 결론</h2>
+
+<ol>
+<li><b>1차 전수 계산(216/216)은 건강하게 완주되었습니다.</b> 포기한 에지 없이 전 구간이 연결되었고,
+겹침 경고는 5.1%(22/434 legs), 사이클 닫힘 RMS는 1.60–2.14 kcal/mol로 이 방법의 문헌 보고 범위 안에 있습니다.</li>
+
+<li><b>지금 상태로는 두 force field 중 하나를 버릴 근거가 없습니다.</b> 완주 기준 두 force field 사이의
+순위 상관(τ = 0.54)이 단일 force field 반복 측정 잡음(중앙값 0.52)과 일치합니다. 내부 일관성만 놓고 보면
+<code>openff230</code>이 사이클 닫힘과 에지당 잡음 크기에서 일관되게 조금 더 안정적입니다(σ 0.92 대 1.24).</li>
+
+<li><b>다음 자원은 force field가 아니라 반복(replicate)에 써야 합니다.</b> 세 번째 force field를
+추가하거나 둘 중 하나를 고르는 것보다, 현재 두 force field의 반복 횟수를 늘려 에지당 σ/√n을 줄이는 쪽이
+순위 정밀도를 직접 끌어올립니다.</li>
+
+<li><b>반복을 전 구간에 똑같이 줄 필요는 없습니다.</b> 겹침이 나쁜 leg, 사이클이 닫히지 않는 삼각형,
+두 force field가 2.5 kcal/mol 이상 벌어진 8개 에지가 <b>같은 두 구역</b>(+2 전하 섬·전하 다리 주변과
+014/046/044/020/028/045 뭉치)에 몰려 있습니다. 이곳부터 우선 반복을 투입하면 같은 GPU 시간으로
+순위를 훨씬 효율적으로 단단하게 만들 수 있습니다.</li>
+</ol>
+
+<h2>5. 판단이 필요한 것</h2>
+
+<p>아래는 파이프라인이 스스로 정하지 않도록 멈춰 둔 항목들입니다(<code>configs/dispatch.json</code>은
+현재 <code>replicates: [1]</code> 완료 후 대기 중).</p>
+
+<ul>
+<li><b>추가 반복(replicate 2~5)을 어떻게 배분할 것인가.</b> 1차 전 구간(216 run)에 약 933 GPU-시간이
+들었고, <code>syntax</code> GPU 6기 기준 하루 약 33 run 속도로 돌아갑니다. 중간 마감(2027-01-15)까지
+16일이 남아 있으므로, 의심 구간(저겹침·사이클 미닫힘·전하 다리)부터 집중적으로 <code>r2–r3</code>를
+돌릴지, 혹은 전 구간 <code>r2</code>를 먼저 열지 정해야 합니다.</li>
+<li><b>중간 제출(2027-01-15) 조합 방식.</b> 두 force field의 평균(<code>--ff average</code>), 둘 중 하나,
+그리고 미세상태 가중치(<code>--microstates dominant</code> 대 <code>equal</code>, 특히 pKa 경계에 걸린
+<code>A_052</code>)를 확정해야 합니다. 현 데이터는 두 force field를 가를 근거를 주지 않으므로
+Gapsys 2020처럼 두 force field 평균이 가장 자연스러운 기본값입니다.</li>
+<li><b>스위치 길이 50 ps 유지 여부.</b> 네트워크 내 프로토콜 일관성 원칙상 이미 완주된 1차 패스와
+합산할 추가 replicate는 동일 설정(50 ps)으로 돌리는 것이 원칙입니다.</li>
+</ul>
+
+<div class="foot">
+<p><b>재현.</b> 그림 여섯 장은 전부
+<code>.local/alchemi_env/bin/python scripts/11_figures.py</code>로 다시 만들어집니다
+(<code>--only 4 6</code>처럼 일부만도 가능). 숫자는 모두
+<code>outputs/pmx_runs/</code>의 <code>edge_summary.json</code>과 원본 일 분포
+(<code>work_fwd.dat</code>, <code>work_rev.dat</code>)에서 바로 읽은 것이고,
+중간 집계 파일을 거치지 않았습니다. 최대우도 추정은
+<code>scripts/09p_assemble_submission.py</code>의 cinnabar 0.6.1 FEMap입니다.</p>
+<p style="margin-bottom:0">2026-12-30 작성 · 216/216 run(1차 전수 계산 100% 완료) 시점 · 어제 중간 보고(<code>2026-12-29_interim_report.pdf</code>, 204/216)의 완주 업데이트본</p>
+</div>
+
+</body>
+</html>
