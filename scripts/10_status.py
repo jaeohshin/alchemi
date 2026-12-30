@@ -377,11 +377,22 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
     disp = read_json(CFG / "dispatch.json")
     if disp.get("replicates"):
         scope = [int(r) for r in disp["replicates"] if int(r) in planned] or planned
+    scope_edges: set[str] | None = None
+    only_spec = disp.get("only_edges")
+    if isinstance(only_spec, str) and (ROOT / only_spec).is_file():
+        scope_edges = {tok for line in (ROOT / only_spec).read_text().splitlines()
+                       for tok in line.split("#", 1)[0].replace(",", " ").split()}
+    elif isinstance(only_spec, list):
+        scope_edges = {str(x).strip() for x in only_spec if str(x).strip()}
 
     remaining_h = scope_remaining_h = 0.0
     for name, t in tiers.items():
         t["total"] = t["edges"] * len(FFS) * len(planned)
-        t["scope_total"] = t["edges"] * len(FFS) * len(scope)
+        n_scope_edges = (sum(1 for row in plan
+                             if row["tier"] == name and row["edge_id"] in scope_edges)
+                         if scope_edges is not None else t["edges"])
+        t["scope_edges"] = n_scope_edges
+        t["scope_total"] = n_scope_edges * len(FFS) * len(scope)
         if t["timed"]:
             t["h_per_run"] = t["hours"] / t["timed"]
             t["basis"] = f"measured on {t['timed']}"
@@ -389,8 +400,11 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
             t["h_per_run"], t["basis"] = t["plan_h"] / t["edges"], "plan"
         t["remaining_h"] = (t["total"] - t["done"]) * t["h_per_run"]
         remaining_h += t["remaining_h"]
-        t["scope_done"] = sum(1 for r in done
-                              if tier_of.get(r["edge"]) == name and r["rep"] in scope)
+        t["scope_done"] = sum(
+            1 for r in done
+            if tier_of.get(r["edge"]) == name and r["rep"] in scope
+            and (scope_edges is None or r["edge"] in scope_edges)
+        )
         t["scope_remaining_h"] = max(0, t["scope_total"] - t["scope_done"]) * t["h_per_run"]
         scope_remaining_h += t["scope_remaining_h"]
 
@@ -448,6 +462,7 @@ def collect(plan: list[dict], cfg: dict, ask_queue: bool) -> dict:
         "running": running, "stalled": stalled, "tiers": tiers,
         "remaining_h": remaining_h, "results": results, "closures": cl,
         "scope": scope,
+        "scope_edges": len(scope_edges) if scope_edges is not None else None,
         "scope_total": sum(t["scope_total"] for t in tiers.values()),
         "scope_done": sum(t["scope_done"] for t in tiers.values()),
         "scope_remaining_h": scope_remaining_h,
@@ -545,7 +560,9 @@ def mermaid(plan: list[dict], st: dict, cfg: dict) -> str:
             n_done, total = st["scope_done"], st["scope_total"]
             state = ("done" if total and n_done >= total
                      else "active" if n_done or st["running"] else "todo")
-            label = (f"{label}<br/>{len(plan)} edges x {len(FFS)} FF x "
+            n_ed = st.get("scope_edges") or len(plan)
+            ed_word = f"{n_ed} priority edges" if st.get("scope_edges") else f"{len(plan)} edges"
+            label = (f"{label}<br/>{ed_word} x {len(FFS)} FF x "
                      f"{len(st['scope'])} replicate"
                      + ("s" if len(st["scope"]) > 1 else "")
                      + f"<br/>{n_done}/{total}")
@@ -580,12 +597,14 @@ def pace_lines(st: dict, cfg: dict) -> list[str]:
     """
     today = date.today()
     n_gpu = sum((cfg.get("gpus") or {}).values()) or 1
-    scoped = st["scope"] != st["planned"]
+    scoped = st["scope"] != st["planned"] or bool(st.get("scope_edges"))
     remaining = st["scope_remaining_h"] if scoped else st["remaining_h"]
     days_needed = remaining / 24 / n_gpu
     finish = today + timedelta(days=math.ceil(days_needed))
+    ed_phrase = (f"{st['scope_edges']} priority edges"
+                 if st.get("scope_edges") else "every edge")
     what = (f"replicate{'s' if len(st['scope']) > 1 else ''} "
-            f"{', '.join(str(r) for r in st['scope'])} of every edge in both "
+            f"{', '.join(str(r) for r in st['scope'])} of {ed_phrase} in both "
             f"force fields" if scoped else "the whole plan")
     L = [f"**Being run now:** {what} — {st['scope_done']}/{st['scope_total']} "
          f"done, **~{remaining:.0f} GPU-h left**, which is ~{days_needed:.1f} "
@@ -657,7 +676,9 @@ def dispatch_lines() -> list[str]:
         return []
     reps = ", ".join(str(r) for r in snap.get("replicates", []))
     by = ", ".join(f"{k} {v}" for k, v in sorted(snap.get("finished_by", {}).items()))
-    L = [f"**Shared list** (replicate {reps} of every edge, gaff2 first and "
+    ed_phrase = (f"{snap['n_edges']} priority edges"
+                 if snap.get("n_edges") else "every edge")
+    L = [f"**Shared list** (replicate {reps} of {ed_phrase}, gaff2 first and "
          f"then openff230): **{snap.get('finished', 0)} / {snap.get('planned', 0)} "
          f"finished**" + (f" ({by})" if by else "")
          + f", {snap.get('taken', 0)} being run, {snap.get('free', 0)} not yet "
@@ -692,7 +713,7 @@ def render_readme(plan: list[dict], st: dict, cfg: dict) -> str:
          f"made under the plan's current settings."
          + (f" Across every replicate the plan allows "
             f"({st['planned'][0]}–{st['planned'][-1]}), {n_done} of {total}."
-            if st["scope"] != st["planned"] else ""), ""]
+            if st["scope"] != st["planned"] or st.get("scope_edges") else ""), ""]
     L += pace_lines(st, cfg) + [""]
     L += where_table(st, cfg) + [""]
     L += dispatch_lines()

@@ -150,6 +150,7 @@ if [[ "$EDGE_FILE" == "next" ]]; then
     EDGE="(the next run nobody has taken)"
     REP="${2:-1}"
     TAKE_HOURS="${3:-12}"
+    ONLY_FILE="${4:-}"
     FF="gaff2 first, then openff230"
 else
     LINE="$(sed -n "${SLURM_ARRAY_TASK_ID:?a job list needs --array}p" "$EDGE_FILE")"
@@ -238,10 +239,14 @@ trap cleanup EXIT
 # index names. If that run is already finished the task exits immediately,
 # which is what makes resubmitting a whole array after a partial failure safe.
 if (( TAKE_NEXT )); then
-    # No --only and no --limit: take whatever is first in the shared list,
-    # one force field before the other, and keep taking for the hours given.
+    # Take whatever is first in the shared list (filtered to --only when a
+    # priority edge file is given), one force field before the other, and keep
+    # taking for the hours given.
+    ONLY_OPT=()
+    [[ -n "${ONLY_FILE:-}" ]] && ONLY_OPT=(--only "$ONLY_FILE")
     $PY -u scripts/09g_campaign.py --run \
         --replicates "$REP" --ff-major \
+        "${ONLY_OPT[@]}" \
         --take-for-hours "$TAKE_HOURS" \
         --site "${ALCHEMI_SITE}-${SLURM_JOB_ID}" \
         ${ALCHEMI_CAMPAIGN_ARGS:-} \

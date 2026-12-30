@@ -129,9 +129,45 @@ def ssh(host: str, remote: str, timeout: int = 60) -> tuple[int, str]:
 
 # ---------------------------------------------------------------- the list ---
 
-def planned_keys(reps: list[int]) -> list[str]:
+def read_only_edges(cfg: dict) -> tuple[str | None, list[str] | None]:
+    """Optional subset of edges named in configs/dispatch.json ('only_edges')."""
+    spec = cfg.get("only_edges")
+    if not spec:
+        return None, None
     with PLAN.open() as fh:
-        edges = [r["edge_id"] for r in csv.DictReader(fh)]
+        known = {r["edge_id"] for r in csv.DictReader(fh)}
+    if isinstance(spec, str):
+        if not re.match(r"^[A-Za-z0-9_./-]+$", spec) or ".." in spec:
+            raise SystemExit(f"configs/dispatch.json: refusing only_edges path {spec!r}")
+        p = ROOT / spec
+        if not p.is_file():
+            raise SystemExit(f"configs/dispatch.json: only_edges file not found: {spec}")
+        items = [tok for line in p.read_text().splitlines()
+                 for tok in line.split("#", 1)[0].replace(",", " ").split()]
+        rel = spec
+    elif isinstance(spec, list):
+        items = [str(x).strip() for x in spec if str(x).strip()]
+        rel = None
+    else:
+        raise SystemExit("configs/dispatch.json: only_edges must be a path or list")
+    seen, ordered = set(), []
+    for e in items:
+        if e not in known:
+            raise SystemExit(f"configs/dispatch.json: unknown edge in only_edges: {e!r}")
+        if e not in seen:
+            seen.add(e)
+            ordered.append(e)
+    if not ordered:
+        raise SystemExit("configs/dispatch.json: only_edges is empty")
+    return rel, ordered
+
+
+def planned_keys(reps: list[int], only_edges: list[str] | None = None) -> list[str]:
+    if only_edges is not None:
+        edges = list(only_edges)
+    else:
+        with PLAN.open() as fh:
+            edges = [r["edge_id"] for r in csv.DictReader(fh)]
     return [f"{e}:{ff}:r{rep}" for rep in reps for ff in FFS for e in edges]
 
 
@@ -197,8 +233,10 @@ def desktop_workers() -> list[int]:
     return pids
 
 
-def start_desktop_worker(site_cfg: dict, reps: list[int]) -> int:
+def start_desktop_worker(site_cfg: dict, reps: list[int],
+                         only_rel: str | None = None) -> int:
     args = (["--run", "--replicates", ",".join(str(r) for r in reps)]
+            + (["--only", only_rel] if only_rel else [])
             + list(site_cfg.get("worker_args", []))
             + ["--"] + list(site_cfg.get("run_args", [])))
     for a in args:
@@ -327,10 +365,13 @@ def main() -> int:
     if not cfg or not hosts:
         raise SystemExit("configs/dispatch.json or configs/status.json is unreadable")
     reps = [int(r) for r in cfg["replicates"]]
+    only_rel, only_edges = read_only_edges(cfg)
+    if only_edges is not None and only_rel is None:
+        raise SystemExit("configs/dispatch.json: pass only_edges as a file path under configs/")
     gpfs_root = cfg["gpfs_root"]
     sites = cfg["sites"]
     n_fail = int(cfg.get("stop_after_failures", 3))
-    keys = planned_keys(reps)
+    keys = planned_keys(reps, only_edges)
     this_host = socket.gethostname()
 
     # 1. the shared record ---------------------------------------------------
@@ -427,7 +468,10 @@ def main() -> int:
     mine_waiting = [k for k, c in claimed.items()
                     if c["state"] == "held" and c.get("site") == "desktop"]
 
-    snap = {"time": stamp(), "replicates": reps, "planned": len(keys),
+    snap = {"time": stamp(), "replicates": reps,
+            "only_edges": only_rel,
+            "n_edges": len(only_edges) if only_edges is not None else None,
+            "planned": len(keys),
             "finished": sum(1 for k in keys if claimed.get(k, {}).get("state") == "done"),
             "taken": sum(1 for k in keys if claimed.get(k, {}).get("state") == "held"),
             "free": len(free), "finished_by": {}, "sites": {}}
@@ -447,7 +491,7 @@ def main() -> int:
             record("start-worker", "desktop",
                    f"{len(free_here)} free run(s), {len(mine_waiting)} to resume", dry)
             if not dry:
-                start_desktop_worker(d_cfg, reps)
+                start_desktop_worker(d_cfg, reps, only_rel)
             d["workers"] = 1
     snap["sites"]["desktop"] = d
 
@@ -500,12 +544,13 @@ def main() -> int:
                 raise SystemExit(f"configs/dispatch.json: refusing sbatch argument {a!r}")
         submitted = []
         for _ in range(want):
+            only_tail = f" {only_rel}" if only_rel else ""
             cmd = (f"cd {gpfs_root} && mkdir -p logs && sbatch --parsable "
                    f"--job-name={JOB_NAME} --output=logs/rbfe_%j.out "
                    f"--error=logs/rbfe_%j.out {' '.join(sbatch_args)} "
                    f"scripts/09h_ada_edge.sbatch next "
                    f"{','.join(str(r) for r in reps)} "
-                   f"{float(s_cfg.get('take_hours', 12)):g}")
+                   f"{float(s_cfg.get('take_hours', 12)):g}{only_tail}")
             if dry:
                 record("submit", name, "one job", dry)
                 submitted.append("dry")

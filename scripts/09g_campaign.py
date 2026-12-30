@@ -333,7 +333,8 @@ def queue(rows: list[dict], state: dict, max_failures: int,
           site: str | None = None,
           claimed: dict | None = None,
           ff_major: bool = False,
-          reverse: bool = False) -> list[dict]:
+          reverse: bool = False,
+          only_order: dict[str, int] | None = None) -> list[dict]:
     """The runs this worker could take now, in the order it would take them.
 
     claimed is the shared record (09v): a run somebody else has taken or
@@ -375,7 +376,10 @@ def queue(rows: list[dict], state: dict, max_failures: int,
                               "tier": tier, "key": key,
                               "failures": att.get("failures", 0),
                               "lock": lk, "mine": bool(cl)})
-        batch.sort(key=lambda j: (TIER_ORDER.get(j["tier"], 9), j["edge"], j["ff"]))
+        if only_order:
+            batch.sort(key=lambda j: (only_order.get(j["edge"], 9999), j["ff"]))
+        else:
+            batch.sort(key=lambda j: (TIER_ORDER.get(j["tier"], 9), j["edge"], j["ff"]))
         if reverse:
             batch.reverse()
         # list.sort is stable, so each of these keeps the order made above
@@ -730,11 +734,14 @@ def main() -> None:
         if not 0 <= i < n:
             raise SystemExit(f"--shard {opts.shard}: I must be 0 <= I < N")
         shard = (i, n)
-    only = None
+    only, only_order = None, None
     if opts.only:
         f = Path(opts.only)
-        only = set((f.read_text() if f.exists() else opts.only)
-                   .replace(",", "\n").split())
+        items = [tok for line in (f.read_text() if f.exists() else opts.only).splitlines()
+                 for tok in line.split("#", 1)[0].replace(",", " ").split()]
+        only = set(items)
+        if f.exists():
+            only_order = {e: idx for idx, e in enumerate(items)}
         known = {r["edge_id"] for r in plan_rows()}
         unknown = only - known
         if unknown:
@@ -782,7 +789,8 @@ def main() -> None:
                 time.sleep(300)
 
     q = queue(rows, state, opts.max_failures, opts.steal_after, opts.ff, reps,
-              only, shard, opts.site, claimed, opts.ff_major, opts.reverse)
+              only, shard, opts.site, claimed, opts.ff_major, opts.reverse,
+              only_order)
 
     # Said once, before any of --status, --list or --run report anything, so
     # that the command used to ask "what would I take" shows it too.

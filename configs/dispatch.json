@@ -40,8 +40,10 @@
     "push_hours: local hours at which the status files are committed and pushed to GitHub and to /gpfs. One push per hour listed, so [5, 17] is twice a day: the first pass at or after 05:00 does one and the first at or after 17:00 the other. Was once a day at 05:00 until 2026-12-27."
   ],
   "replicates": [
-    1
+    2,
+    3
   ],
+  "only_edges": "configs/priority_edges.txt",
   "gpfs_root": "/gpfs/jaeohshin/work/alchemi",
   "sites": {
     "desktop": {
