@@ -1,8 +1,8 @@
 # Status
 
-Generated 2026-12-30 17:00 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
+Generated 2026-12-31 05:00 by `scripts/10_status.py` from the files on disk. Do not edit: run the script.
 
-**217 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
+**220 / 1080 production runs finished.** A run counts when it has a planned replicate number (1–5) and was made under the plan's current settings: switch count and length, equilibration length, state-B minimisation, frames taken after the first third, no pocket water placed.
 
 ## Results so far
 
@@ -94,7 +94,7 @@ Generated 2026-12-30 17:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_018__A_033` | `openff230` | A_standard | 1/5 | +2.335 ± 0.375 | — | not judged (1 run) | 0.032 | 0 of 1 | 0 of 1 | 2.6 |
 | `A_018__A_034` | `gaff2` | A_standard | 1/5 | +0.100 ± 0.179 | — | not judged (1 run) | 0.198 | 0 of 1 | — | 1.6 |
 | `A_018__A_034` | `openff230` | A_standard | 1/5 | -0.342 ± 0.189 | — | not judged (1 run) | 0.192 | 0 of 1 | — | 3.2 |
-| `A_018__A_035` | `gaff2` | C_heavy | 1/5 | +1.257 ± 0.771 | — | not judged (1 run) | 0.051 | 0 of 1 | — | 9.4 |
+| `A_018__A_035` | `gaff2` | C_heavy | 2/5 | +0.327 ± 0.929 | 0.929 | not judged (2 runs) | 0.051 | 0 of 2 | — | 19.7 |
 | `A_018__A_035` | `openff230` | C_heavy | 1/5 | +1.776 ± 0.446 | — | not judged (1 run) | 0.100 | 0 of 1 | — | 10.5 |
 | `A_018__A_052` | `gaff2` | A_standard | 1/5 | -0.170 ± 0.222 | — | not judged (1 run) | 0.237 | 0 of 1 | 0 of 1 | 2.5 |
 | `A_018__A_052` | `openff230` | A_standard | 1/5 | +0.476 ± 0.165 | — | not judged (1 run) | 0.196 | 0 of 1 | 0 of 1 | 2.8 |
@@ -154,7 +154,7 @@ Generated 2026-12-30 17:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_027__A_053_R` | `openff230` | C_heavy | 1/5 | +0.502 ± 0.161 | — | not judged (1 run) | 0.365 | 0 of 1 | 1 of 1 | 9.2 |
 | `A_027__A_053_S` | `gaff2` | C_heavy | 1/5 | +0.382 ± 0.153 | — | not judged (1 run) | 0.244 | 0 of 1 | 1 of 1 | 9.2 |
 | `A_027__A_053_S` | `openff230` | C_heavy | 1/5 | -0.492 ± 0.157 | — | not judged (1 run) | 0.307 | 0 of 1 | 1 of 1 | 12.1 |
-| `A_027_q1__A_027` | `gaff2` | C_heavy | 1/5 | -8.838 ± 0.413 | — | not judged (1 run) | 0.099 | 0 of 1 | — | 8.9 |
+| `A_027_q1__A_027` | `gaff2` | C_heavy | 2/5 | -7.909 ± 0.928 | 0.928 | not judged (2 runs) | 0.090 | 0 of 2 | — | 18.6 |
 | `A_027_q1__A_027` | `openff230` | C_heavy | 1/5 | -4.252 ± 0.521 | — | not judged (1 run) | 0.096 | 0 of 1 | — | 11.8 |
 | `A_027_q1__A_029` | `gaff2` | A_standard | 1/5 | +0.746 ± 0.360 | — | not judged (1 run) | 0.036 | 0 of 1 | 1 of 1 | 2.5 |
 | `A_027_q1__A_029` | `openff230` | A_standard | 1/5 | +0.946 ± 0.406 | — | not judged (1 run) | 0.056 | 0 of 1 | 1 of 1 | 2.7 |
@@ -224,7 +224,7 @@ Generated 2026-12-30 17:00 by `scripts/10_status.py` from the files on disk. Do 
 | `A_048__A_052_q2` | `openff230` | A_standard | 1/5 | +2.151 ± 0.366 | — | not judged (1 run) | 0.113 | 0 of 1 | 2 of 2 | 2.9 |
 | `A_051__A_054` | `gaff2` | B_extended | 1/5 | -3.057 ± 0.272 | — | not judged (1 run) | 0.186 | 0 of 1 | 0 of 1 | 2.4 |
 | `A_051__A_054` | `openff230` | B_extended | 1/5 | -2.228 ± 0.512 | — | not judged (1 run) | 0.015 | 0 of 1 | 0 of 1 | 5.7 |
-| `A_052__A_052_q2` | `gaff2` | C_heavy | 1/5 | -3.891 ± 0.604 | — | not judged (1 run) | 0.040 | 0 of 1 | — | 4.0 |
+| `A_052__A_052_q2` | `gaff2` | C_heavy | 2/5 | -3.796 ± 0.454 | 0.095 | not judged (2 runs) | 0.040 | 0 of 2 | — | 13.7 |
 | `A_052__A_052_q2` | `openff230` | C_heavy | 1/5 | -2.395 ± 0.358 | — | not judged (1 run) | 0.137 | 0 of 1 | — | 9.4 |
 
 ## Triangles
@@ -310,7 +310,7 @@ Generated 2026-12-30 17:00 by `scripts/10_status.py` from the files on disk. Do 
 |---|---|---|---|---|
 | A_standard | 57 | 115/570 | 2.56 (measured on 114) | 1166 GPU-h |
 | B_extended | 28 | 56/280 | 4.01 (measured on 56) | 899 GPU-h |
-| C_heavy | 23 | 46/230 | 9.03 (measured on 46) | 1662 GPU-h |
+| C_heavy | 23 | 49/230 | 9.09 (measured on 49) | 1645 GPU-h |
 
 <details>
 <summary><b>Not counted: 40 runs under earlier settings or made as protocol tests</b></summary>
